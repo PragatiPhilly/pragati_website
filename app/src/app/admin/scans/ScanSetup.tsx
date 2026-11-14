@@ -19,6 +19,7 @@ type State = {
 const MEALS: { kind: MealKind; label: string; icon: string }[] = [
   { kind: "breakfast", label: "Breakfast", icon: "🌅" },
   { kind: "lunch", label: "Lunch", icon: "☀️" },
+  { kind: "snacks", label: "Snacks", icon: "🥟" },
   { kind: "dinner", label: "Dinner", icon: "🌙" },
 ];
 
@@ -76,8 +77,9 @@ export default function ScanSetup({
       <div className="festive-card p-5">
         <p className="font-bold mb-1">🍛 Food scans</p>
         <p className="text-xs mb-4" style={{ color: "var(--ink-soft)" }}>
-          Enable only the meals you&apos;re serving. On event day, <strong>Open</strong> a window when the line
-          starts and <strong>Close</strong> it when serving ends — a pass scans once per window.
+          Enable only what you&apos;re serving. On event day, <strong>Open</strong> a window when the line
+          starts and <strong>Close</strong> it when serving ends — a pass scans once per window. Snacks go to the
+          same passes as dinner, with the same veg / non-veg / kid plates.
         </p>
         <div className="grid gap-4">
           {days.map((day) => (
@@ -85,7 +87,7 @@ export default function ScanSetup({
               <p className="text-xs font-bold uppercase tracking-wider mb-2" style={{ color: "var(--terracotta)" }}>
                 {day.label}
               </p>
-              <div className="grid sm:grid-cols-3 gap-2">
+              <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-2">
                 {MEALS.map((meal) => {
                   const sess = find(meal.kind, day.key);
                   return (

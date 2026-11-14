@@ -24,6 +24,7 @@ import type { ScanSessionInfo } from "../scans/actions";
 import QrScanner from "./QrScanner";
 import ScanResult, { type ScanVerdict } from "./ScanResult";
 import FoodLine, { type FoodLineHandle } from "./FoodLine";
+import RecentScans from "./RecentScans";
 import { foodPrefLabel, type PlateColors } from "@/lib/food";
 
 type Colors = PlateColors;
@@ -69,6 +70,9 @@ export default function CheckinForm({
   const [banner, setBanner] = useState<Banner | null>(null);
   const [pending, startTransition] = useTransition();
   const food = useRef<FoodLineHandle>(null);
+  // bumped after anything this phone does, so the name list refreshes at once
+  const [bump, setBump] = useState(0);
+  const changed = () => setBump((n) => n + 1);
 
   const session = openSessions.find((s) => s.id === mode) ?? null;
 
@@ -89,6 +93,7 @@ export default function CheckinForm({
   const entryScan = (value: string) =>
     startTransition(async () => {
       const r = await entryScanAction(value);
+      if (r.kind === "checked_in") changed();
       if (r.kind === "checked_in") {
         const outside = r.party?.outside ?? [];
         setBanner({
@@ -134,6 +139,7 @@ export default function CheckinForm({
   const checkInOthers = (ids: string[], names: string[]) =>
     startTransition(async () => {
       await checkInAllAction(ids);
+      changed();
       setBanner({
         tone: "ok",
         color: "#1E6B2A",
@@ -215,7 +221,7 @@ export default function CheckinForm({
             }
             onClick={() => switchMode(s.id)}
           >
-            🍛 {s.label}
+            {s.kind === "snacks" ? "🥟" : "🍛"} {s.label}
             <span className="ml-1.5 opacity-80">· {s.total}</span>
           </button>
         ))}
@@ -236,11 +242,11 @@ export default function CheckinForm({
       />
 
       {session && (
-        <FoodLine ref={food} sessionId={session.id} sessionLabel={session.label} colors={colors} isAdmin={isAdmin} />
+        <FoodLine ref={food} sessionId={session.id} sessionLabel={session.label} sessionKind={session.kind} colors={colors} isAdmin={isAdmin} onChanged={changed} />
       )}
       {session && (
         <div className="rounded-2xl px-4 py-3 mb-4 font-bold text-white text-center" style={{ background: "var(--leaf-deep)" }}>
-          🍛 This phone is serving <span className="underline underline-offset-4">{session.label}</span>. Scan any pass — the whole family shows.
+          {session.kind === "snacks" ? "🥟" : "🍛"} This phone is serving <span className="underline underline-offset-4">{session.label}</span>. Scan any pass — the whole family shows.
         </div>
       )}
 
@@ -283,6 +289,7 @@ export default function CheckinForm({
               onClick={() =>
                 startTransition(async () => {
                   await checkInAllAction(notIn.map((t) => t.id));
+                  changed();
                   await refreshEntry(query.trim());
                 })
               }
@@ -322,6 +329,7 @@ export default function CheckinForm({
                     onClick={() =>
                       startTransition(async () => {
                         await undoCheckInAction(t.id);
+                        changed();
                         await refreshEntry(query.trim());
                       })
                     }
@@ -336,6 +344,7 @@ export default function CheckinForm({
                   onClick={() =>
                     startTransition(async () => {
                       await checkInTicketAction(t.id);
+                      changed();
                       await refreshEntry(query.trim());
                     })
                   }
@@ -347,6 +356,9 @@ export default function CheckinForm({
           ))}
         </div>
       )}
+
+      {/* ── who just went through this station ─────────────────── */}
+      <RecentScans mode={session ? session.id : "entry"} bump={bump} colors={colors} />
     </div>
   );
 }

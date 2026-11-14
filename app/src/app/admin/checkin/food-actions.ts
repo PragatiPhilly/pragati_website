@@ -95,6 +95,21 @@ export async function removeExtraAction(id: string): Promise<Out<true>> {
   return r;
 }
 
+/**
+ * Late arrival who went straight to the food line: check them in at the gate
+ * from here (one named person — never the whole booking, since the rest of the
+ * family may not be inside yet), then show the party again.
+ */
+export async function checkInFromFoodLineAction(sessionId: string, registrationId: string, ticketId: string): Promise<Out<FoodParty | null>> {
+  return wrap(async () => {
+    await staff();
+    const { checkInTicketAction } = await import("./actions");
+    await checkInTicketAction(ticketId);
+    revalidatePath("/admin/checkin");
+    return loadFoodParty(sessionId, registrationId);
+  });
+}
+
 export async function windowStatsAction(sessionId: string): Promise<Out<WindowStats | null>> {
   return wrap(async () => {
     await staff();

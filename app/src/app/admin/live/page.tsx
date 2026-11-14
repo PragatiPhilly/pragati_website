@@ -11,6 +11,11 @@ import { buildDaySummary } from "@/lib/reports/day-summary";
 import { formatCents } from "@/lib/pricing";
 import type { EventDayLite } from "@/lib/checkin/daily";
 import AutoRefresh from "@/components/admin/AutoRefresh";
+import { and, eq } from "drizzle-orm";
+import { getDb, schema } from "@/db/client";
+import { ensureScanTables } from "@/lib/scans/ensure";
+import { recentCheckins, recentGiven, type RecentList } from "@/lib/checkin/recent";
+import { PLATE_LABEL } from "@/lib/food";
 import EmailNow from "./EmailNow";
 
 export const dynamic = "force-dynamic";
@@ -39,6 +44,41 @@ function Tile({ value, label, href, tone }: { value: string | number; label: str
   );
 }
 
+/** The latest names through the gate, or through one food window. */
+function NameList({ list, href, empty }: { list: RecentList; href: string; empty: string }) {
+  return (
+    <div className="festive-card p-4">
+      <p className="text-sm font-bold mb-2 flex justify-between gap-3">
+        <span>{list.title}</span>
+        <Link href={href} className="text-xs font-normal underline whitespace-nowrap">
+          {list.total} so far →
+        </Link>
+      </p>
+      {list.rows.length === 0 ? (
+        <p className="text-sm" style={{ color: "var(--ink-soft)" }}>
+          {empty}
+        </p>
+      ) : (
+        list.rows.map((r) => (
+          <p key={r.key} className="text-sm flex justify-between gap-3 border-t py-1.5" style={{ borderColor: "var(--line)" }}>
+            <span className="min-w-0">
+              <strong>{r.name}</strong>{" "}
+              <span className="text-xs" style={{ color: "var(--ink-soft)" }}>
+                {r.conf}
+                {r.plate ? ` · ${PLATE_LABEL[r.plate].long}` : r.pass ? ` · ${r.pass}` : ""}
+                {r.by ? ` · by ${r.by}` : ""}
+              </span>
+            </span>
+            <span className="text-xs tabular-nums shrink-0" style={{ color: "var(--ink-soft)" }}>
+              {r.at}
+            </span>
+          </p>
+        ))
+      )}
+    </div>
+  );
+}
+
 export default async function LivePage({ searchParams }: { searchParams: Promise<{ day?: string }> }) {
   await requireSectionAccess("live");
   const event = await getActiveEvent();
@@ -48,6 +88,24 @@ export default async function LivePage({ searchParams }: { searchParams: Promise
   if (!s) return <p style={{ color: "var(--ink-soft)" }}>This event has no days set.</p>;
   const days = (event.days as EventDayLite[] | null) ?? [];
   const dayName = (s.day.label ?? s.day.key).split(",")[0];
+  // Names, not just counts: who came through the gate, and each open food window.
+  // A failure here must never take the whole page down on the night.
+  let gateNames: RecentList | null = null;
+  const foodNames: { id: string; list: RecentList }[] = [];
+  try {
+    gateNames = await recentCheckins(event.id, days, 12);
+    await ensureScanTables();
+    const open = await getDb()
+      .select()
+      .from(schema.scanSessions)
+      .where(and(eq(schema.scanSessions.eventId, event.id), eq(schema.scanSessions.status, "open")));
+    for (const w of open) {
+      const list = await recentGiven(w.id, 10);
+      if (list) foodNames.push({ id: w.id, list });
+    }
+  } catch (e) {
+    console.error("[live] names", e);
+  }
   const mealBlock = (d: typeof s.plates.today, title: string) =>
     d && (
       <div className="festive-card p-4">
@@ -94,6 +152,15 @@ export default async function LivePage({ searchParams }: { searchParams: Promise
         />
         <Tile value={s.couponsGivenFamilies} label="families given coupons" href="/admin/coupons" />
       </div>
+
+      {(gateNames || foodNames.length > 0) && (
+        <div className="grid md:grid-cols-2 gap-4 mt-5">
+          {gateNames && <NameList list={gateNames} href="/admin/checkin" empty="Nobody checked in yet." />}
+          {foodNames.map((f) => (
+            <NameList key={f.id} list={f.list} href={`/admin/food?w=${f.id}`} empty="Nobody given yet." />
+          ))}
+        </div>
+      )}
 
       <div className="grid md:grid-cols-2 gap-4 mt-5">
         <div className="festive-card p-4">

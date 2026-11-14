@@ -357,3 +357,75 @@ describe("checkout (6, 8)", () => {
     expect(child.soldCount).toBe(2); // Teen + Kiddo; Baby borrows the type for free
   });
 });
+
+// ── snacks (Kali Pujo 2026) ──────────────────────────────────────────────
+// Snacks are a window like any meal and use exactly the dinner rule: the same
+// passes get one, with the same veg / non-veg / kid plates.
+describe("snacks window", () => {
+  it("follows the dinner rule: concert kid yes, concert adult and no-food adult no", () => {
+    const w = { kind: "snacks", dayKey: "sat" };
+    expect(plateForWindow({ dayKey: "sat", foodPref: "none", attendeeAge: 9 }, { ageBand: "concert", withFood: false, dayKeys: ["sat"] }, w, DAYS)).toEqual({ plate: "kid" });
+    expect(plateForWindow({ dayKey: "sat", foodPref: "none", attendeeAge: 40 }, { ageBand: "concert", withFood: false, dayKeys: ["sat"] }, w, DAYS)).toMatchObject({ plate: null, why: "concert" });
+    expect(plateForWindow({ dayKey: "sat", foodPref: "none", attendeeAge: null }, { ageBand: "adult", withFood: false, dayKeys: ["sat"] }, w, DAYS)).toMatchObject({ plate: null, why: "no_food_pass" });
+    expect(plateForWindow({ dayKey: "sat", foodPref: "veg", attendeeAge: null }, { ageBand: "adult", withFood: true, dayKeys: ["sat"] }, w, DAYS)).toEqual({ plate: "adult_veg" });
+  });
+
+  it("snacks and dinner are separate: the same QR gets one of each, names come back for the screen", async () => {
+    const db = getDb();
+    const [snk] = await db.insert(schema.scanSessions).values({ eventId, kind: "snacks", dayKey: "sat", label: "Sat · Snacks", status: "open" }).returning();
+    const fam = await seedReg({ conf: "PRG-2026-0901", email: "snack@example.com" }, [
+      { first: "Joy", type: "Adult all food", food: "veg" },
+      { first: "Mou", type: "Child all", food: "kid_non_veg", age: 7 },
+      { first: "Gogol", type: "Concert sat", food: "none", age: 40 },
+    ]);
+    const p = (await loadFoodParty(snk.id, fam.reg.id))!;
+    expect(p.booking.booked.total).toBe(2); // the concert adult gets no snack
+    const r = await giveFood(snk.id, fam.reg.id, { adult_veg: 1, kid_non_veg: 1 }, vol);
+    expect(r.givenTotal).toBe(2);
+    expect(r.givenNames.sort()).toEqual(["Joy Das", "Mou Das"]);
+    // dinner is still fully owed — snacks didn't use it up
+    const d = (await loadFoodParty(dinner, fam.reg.id))!;
+    expect(d.booking.left.total).toBe(2);
+    // the live name list for the window, newest first
+    const { recentGiven } = await import("../src/lib/checkin/recent");
+    const list = (await recentGiven(snk.id))!;
+    expect(list.total).toBe(2);
+    expect(list.rows.map((x) => x.name).sort()).toEqual(["Joy Das", "Mou Das"]);
+    expect(list.rows.every((x) => x.conf === "PRG-2026-0901" && x.plate)).toBe(true);
+  });
+
+  it("late arrival: checked in at the gate, then served snacks straight away (even with 'require gate check-in' on)", async () => {
+    const { vi } = await import("vitest");
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-11-07T23:30:00Z")); // Sat 6:30 PM in Philadelphia
+    try {
+      const db = getDb();
+      const { setConfig } = await import("../src/lib/system-config");
+      const { recordCheckin } = await import("../src/lib/checkin/daily");
+      const { recentCheckins } = await import("../src/lib/checkin/recent");
+      await setConfig("food_require_gate_checkin", "yes", "admin-1");
+      const [snk] = await db.select().from(schema.scanSessions).where(and(eq(schema.scanSessions.eventId, eventId), eq(schema.scanSessions.kind, "snacks")));
+      const late = await seedReg({ conf: "PRG-2026-0902", email: "late@example.com" }, [{ first: "Rono", type: "Adult all food", food: "non_veg" }]);
+      // not in yet → nothing can be given
+      const before = (await loadFoodParty(snk.id, late.reg.id))!;
+      expect(before.booking.people[0].gateIn).toBe(false);
+      const refused = await giveFood(snk.id, late.reg.id, { adult_non_veg: 1 }, vol);
+      expect(refused.givenTotal).toBe(0);
+      // the gate checks them in → the very next scan at the snack line serves them
+      await recordCheckin(late.tix[0].id, { key: "sat", date: "2026-11-07", label: "Sat" }, "vol-1");
+      const r = await giveFood(snk.id, late.reg.id, { adult_non_veg: 1 }, vol);
+      expect(r.givenTotal).toBe(1);
+      expect(r.givenNames).toEqual(["Rono Das"]);
+      // and the gate's name list shows them
+      const ev = await db.select().from(schema.events).where(eq(schema.events.id, eventId));
+      const gate = await recentCheckins(eventId, ev[0].days as { key: string; date: string; label?: string }[]);
+      expect(gate.rows[0].name).toBe("Rono Das");
+      expect(gate.title).toContain("today");
+    } finally {
+      const { setConfig } = await import("../src/lib/system-config");
+      await setConfig("food_require_gate_checkin", "no", "admin-1");
+      const { vi } = await import("vitest");
+      vi.useRealTimers();
+    }
+  });
+});

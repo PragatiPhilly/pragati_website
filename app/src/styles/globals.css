@@ -11,7 +11,7 @@
 
 :root,
 [data-theme="durga"],
-/* Staff screens (admin, printouts, the gate page) always stay light: their
+/* Staff screens (admin, printouts) always stay light: their
    wrapper carries data-force-light, and this beats any theme (0,1,1). */
 html:has([data-force-light]) {
   --bg: #fbf3dd;

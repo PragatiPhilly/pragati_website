@@ -8,7 +8,9 @@
  * (lib/coupons/rules.ts):
  *   - adult / student pass without food        → no plate
  *   - concert-only adult                        → no plate
- *   - concert-only child                        → a kid plate, dinner only
+ *   - concert-only child                        → a kid plate, dinner (and snacks) only
+ *
+ * Snacks windows use exactly the dinner rule — same passes, same plates.
  *   - children's passes always include food; an under-5 ALWAYS gets a plate
  *   - add-on extras (parking, …)                → not a meal plate here
  */
@@ -63,7 +65,7 @@ export function plateForWindow(t: TicketLite, pass: PassLite, w: WindowLite, eve
   if (w.dayKey !== "all" && !ticketCovers(t, pass, eventDayKeys).includes(w.dayKey)) return { plate: null, why: "not_today" };
   if (pass.ageBand === "concert") {
     const kid = (t.attendeeAge !== null && t.attendeeAge < 18) || plateOf(t.foodPref)?.startsWith("kid");
-    if (kid && w.kind === "dinner") return { plate: plateOf(t.foodPref) && plateOf(t.foodPref)!.startsWith("kid") ? plateOf(t.foodPref)! : "kid" };
+    if (kid && (w.kind === "dinner" || w.kind === "snacks")) return { plate: plateOf(t.foodPref) && plateOf(t.foodPref)!.startsWith("kid") ? plateOf(t.foodPref)! : "kid" };
     return { plate: null, why: "concert" };
   }
   const plate = plateOf(t.foodPref);

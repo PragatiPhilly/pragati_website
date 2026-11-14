@@ -291,7 +291,7 @@ export const scanSessions = pgTable(
     eventId: text("event_id")
       .notNull()
       .references(() => events.id, { onDelete: "cascade" }),
-    kind: text("kind").notNull(), // checkin | breakfast | lunch | dinner
+    kind: text("kind").notNull(), // checkin | breakfast | lunch | snacks | dinner
     dayKey: text("day_key").notNull().default("all"), // which event day this window belongs to
     label: text("label").notNull(), // e.g. "Saturday · Lunch"
     status: text("status").notNull().default("closed"), // open | closed

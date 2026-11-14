@@ -22,7 +22,7 @@ import FoodDashboard from "./FoodDashboard";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Food line" };
 
-const KIND_ORDER: Record<string, number> = { breakfast: 0, lunch: 1, dinner: 2 };
+const KIND_ORDER: Record<string, number> = { breakfast: 0, lunch: 1, snacks: 2, dinner: 3 };
 
 export default async function FoodPage({ searchParams }: { searchParams: Promise<{ w?: string }> }) {
   const user = await requireSectionAccess("foodline");

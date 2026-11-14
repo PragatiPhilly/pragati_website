@@ -16,6 +16,7 @@ import { PLATE_LABEL, PLATES, plateColor, type Plate, type PlateColors } from "@
 import type { FoodParty, FoodLookup } from "@/lib/foodline/party";
 import {
   changePlateAction,
+  checkInFromFoodLineAction,
   foodLookupAction,
   foodPartyAction,
   giveFoodAction,
@@ -50,20 +51,27 @@ function beep(ok: boolean) {
   }
 }
 
-const FoodLine = forwardRef<FoodLineHandle, { sessionId: string; sessionLabel: string; colors: Partial<PlateColors>; isAdmin: boolean }>(function FoodLine(
-  { sessionId, sessionLabel, colors, isAdmin },
+const FoodLine = forwardRef<
+  FoodLineHandle,
+  { sessionId: string; sessionLabel: string; sessionKind?: string; colors: Partial<PlateColors>; isAdmin: boolean; onChanged?: () => void }
+>(function FoodLine(
+  { sessionId, sessionLabel, sessionKind, colors, isAdmin, onChanged },
   ref
 ) {
   const [party, setParty] = useState<FoodParty | null>(null);
   const [choose, setChoose] = useState<Choose | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [counts, setCounts] = useState<Partial<Record<Plate, number>>>({});
-  const [flash, setFlash] = useState<{ given: Partial<Record<Plate, number>>; total: number; short: number } | null>(null);
+  const [flash, setFlash] = useState<{ given: Partial<Record<Plate, number>>; total: number; short: number; names: string[] } | null>(null);
   const [showPeople, setShowPeople] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [pending, start] = useTransition();
 
   const col = (p: Plate | null) => plateColor(p, colors);
+  // A snacks window says SNACKS, not PLATES — same rules, different word.
+  const snacks = sessionKind === "snacks";
+  const UNIT = (n: number) => (snacks ? (n === 1 ? "SNACK" : "SNACKS") : n === 1 ? "PLATE" : "PLATES");
+  const unit = (n: number) => UNIT(n).toLowerCase();
 
   const show = useCallback((p: FoodParty | null) => {
     setParty(p);
@@ -119,7 +127,8 @@ const FoodLine = forwardRef<FoodLineHandle, { sessionId: string; sessionLabel: s
         beep(false);
         return;
       }
-      setFlash({ given: r.data.given, total: r.data.givenTotal, short: r.data.short });
+      setFlash({ given: r.data.given, total: r.data.givenTotal, short: r.data.short, names: r.data.givenNames ?? [] });
+      onChanged?.();
       beep(r.data.givenTotal > 0);
       show(r.data.party);
     });
@@ -132,6 +141,7 @@ const FoodLine = forwardRef<FoodLineHandle, { sessionId: string; sessionLabel: s
         return;
       }
       setToast(null);
+      onChanged?.();
       if (r.data) {
         const keep = showPeople;
         show(r.data);
@@ -161,12 +171,12 @@ const FoodLine = forwardRef<FoodLineHandle, { sessionId: string; sessionLabel: s
     : b.blocked
       ? { bg: "#414750", big: b.standing === "unpaid" ? "NOT PAID" : "STOP", sub: b.blocked }
       : b.booked.total === 0
-        ? { bg: "#414750", big: "NO MEAL", sub: `Nobody on this booking has a plate in ${sessionLabel}.` }
+        ? { bg: "#414750", big: snacks ? "NO SNACKS" : "NO MEAL", sub: `Nobody on this booking has ${snacks ? "snacks" : "a plate"} in ${sessionLabel}.` }
         : b.left.total === 0
-          ? { bg: "#8F1D1D", big: `ALL ${b.booked.total} PLATE${b.booked.total === 1 ? "" : "S"} GIVEN`, sub: b.lastGivenAt ? `Last one at ${b.lastGivenAt}` : "" }
+          ? { bg: "#8F1D1D", big: `ALL ${b.booked.total} ${UNIT(b.booked.total)} GIVEN`, sub: b.lastGivenAt ? `Last one at ${b.lastGivenAt}` : "" }
           : {
               bg: "#1E6B2A",
-              big: `${b.left.total} PLATE${b.left.total === 1 ? "" : "S"} TO GIVE`,
+              big: `${b.left.total} ${UNIT(b.left.total)} TO GIVE`,
               sub: b.given.total > 0 ? `${b.given.total} already given${b.lastGivenAt ? ` (last at ${b.lastGivenAt})` : ""}` : `of ${b.booked.total} on this booking`,
             };
 
@@ -199,7 +209,7 @@ const FoodLine = forwardRef<FoodLineHandle, { sessionId: string; sessionLabel: s
                     {o.conf} · {o.people.join(", ")}
                   </p>
                   <p className="text-sm font-bold mt-1" style={{ color: o.plates > 0 ? "#1E6B2A" : "#8F1D1D" }}>
-                    {o.plates > 0 ? `${o.plates} plate${o.plates === 1 ? "" : "s"} left` : "No plates left"}
+                    {o.plates > 0 ? `${o.plates} ${unit(o.plates)} left` : `No ${unit(2)} left`}
                   </p>
                 </button>
               ))}
@@ -238,6 +248,11 @@ const FoodLine = forwardRef<FoodLineHandle, { sessionId: string; sessionLabel: s
               <div className="rounded-2xl px-4 py-2.5 text-sm font-bold text-center" style={{ background: party.requireGate ? "#FFD54A" : "rgba(0,0,0,0.06)", color: party.requireGate ? "#4A2E00" : "#333" }}>
                 {b.gateIn} of {b.people.filter((p) => p.plate).length} checked in at the gate today
                 {party.requireGate ? " — only checked-in people can be served" : ""}
+                {!showPeople && (
+                  <button className="block mx-auto mt-1 underline underline-offset-4 font-semibold" onClick={() => setShowPeople(true)}>
+                    Came in late? Check them in below ▾
+                  </button>
+                )}
               </div>
             )}
 
@@ -282,7 +297,7 @@ const FoodLine = forwardRef<FoodLineHandle, { sessionId: string; sessionLabel: s
                 onClick={give}
                 disabled={pending || toGive === 0}
               >
-                {pending ? "…" : toGive === 0 ? "Pick plates above" : `GIVE ${toGive} PLATE${toGive === 1 ? "" : "S"}`}
+                {pending ? "…" : toGive === 0 ? `Pick ${unit(2)} above` : `GIVE ${toGive} ${UNIT(toGive)}`}
               </button>
             )}
             {!b.blocked && b.left.total > 0 && toGive < b.left.total && toGive > 0 && (
@@ -377,6 +392,18 @@ const FoodLine = forwardRef<FoodLineHandle, { sessionId: string; sessionLabel: s
                           ))}
                       </div>
                     )}
+                    {p.gateIn === false && !b.blocked && (
+                      <div className="mt-2 pl-6">
+                        <button
+                          className="rounded-lg px-3 py-1.5 text-xs font-bold"
+                          style={{ border: "2px solid #1E6B2A", color: "#1E6B2A" }}
+                          disabled={pending}
+                          onClick={() => act(() => checkInFromFoodLineAction(sessionId, b.registrationId, p.ticketId))}
+                        >
+                          {`✓ Check ${p.name.split(" ")[0]} in at the gate (they're here)`}
+                        </button>
+                      </div>
+                    )}
                     {p.givenBy && <p className="text-[11px] mt-1 pl-6" style={{ color: "#888" }}>by {p.givenBy}</p>}
                   </div>
                 ))}
@@ -411,9 +438,14 @@ const FoodLine = forwardRef<FoodLineHandle, { sessionId: string; sessionLabel: s
               </div>
             ))}
           </div>
+          {flash.names.length > 0 && (
+            <p className="mt-4 font-bold max-w-md" style={{ fontSize: "clamp(15px,4.2vw,20px)" }}>
+              For {flash.names.join(", ")}
+            </p>
+          )}
           {flash.short > 0 && (
             <div className="mt-5 rounded-2xl px-5 py-3 font-black" style={{ background: "#FFD54A", color: "#4A2E00" }}>
-              {flash.short} plate{flash.short === 1 ? " was" : "s were"} given by someone else a moment ago — check the count
+              {flash.short} {unit(flash.short)} {flash.short === 1 ? "was" : "were"} given by someone else a moment ago — check the count
             </div>
           )}
           <p className="absolute bottom-8 text-xs uppercase tracking-[0.2em] opacity-70">Tap to continue</p>

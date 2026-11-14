@@ -16,8 +16,8 @@ import { couponDef, couponsForTicket, mealsFor, standingOf, ticketDays, whoIs, t
 /** `kid` = ALL kid plates; split into kidNonVeg / kidVeg / kidUnknown (older
  *  bookings and concert-only kids, where veg/non-veg was never asked). */
 export type MealRow = {
-  /** Lunch / Dinner (or Breakfast when a breakfast window is set up) */
-  meal: Meal | "Breakfast";
+  /** Lunch / Dinner (or Breakfast / Snacks when such a window is set up) */
+  meal: Meal | "Breakfast" | "Snacks";
   adultNonVeg: number;
   adultVeg: number;
   kid: number;
@@ -130,8 +130,8 @@ export async function mealReport(eventId: string, days: Day[]): Promise<DayRepor
 }
 
 
-const KIND_LABEL: Record<string, Meal | "Breakfast"> = { breakfast: "Breakfast", lunch: "Lunch", dinner: "Dinner" };
-const KIND_ORDER: Record<string, number> = { breakfast: 0, lunch: 1, dinner: 2 };
+const KIND_LABEL: Record<string, Meal | "Breakfast" | "Snacks"> = { breakfast: "Breakfast", lunch: "Lunch", snacks: "Snacks", dinner: "Dinner" };
+const KIND_ORDER: Record<string, number> = { breakfast: 0, lunch: 1, snacks: 2, dinner: 3 };
 
 /** Plates per configured meal window — the same rule the food line uses (lib/foodline/rules.ts). */
 async function windowMealReport(eventId: string, days: Day[], windows: (typeof schema.scanSessions.$inferSelect)[]): Promise<DayReport[]> {

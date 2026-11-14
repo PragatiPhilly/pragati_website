@@ -409,6 +409,8 @@ export type Staff = { userId: string; role: string; name?: string | null };
 export type GiveResult = {
   given: Partial<Record<Plate, number>>;
   givenTotal: number;
+  /** who the plates were booked against, so the screen can name them */
+  givenNames: string[];
   /** asked for but not available — someone else gave them a moment ago */
   short: number;
   party: FoodParty;
@@ -437,6 +439,7 @@ export async function giveFood(sessionId: string, registrationId: string, want: 
   if (before.booking.blocked) throw new FoodError(before.booking.blocked);
 
   const given: Partial<Record<Plate, number>> = {};
+  const givenNames: string[] = [];
   let short = 0;
   for (const plate of PLATES) {
     const n = Math.max(0, Math.floor(want[plate] ?? 0));
@@ -449,7 +452,10 @@ export async function giveFood(sessionId: string, registrationId: string, want: 
     for (const p of pool) {
       if (got >= n) break;
       const ins = await db.insert(schema.ticketScans).values({ sessionId, ticketId: p.ticketId, scannedBy: staff.userId }).onConflictDoNothing().returning();
-      if (ins.length) got++;
+      if (ins.length) {
+        got++;
+        givenNames.push(p.name);
+      }
     }
     if (got) given[plate] = got;
     short += n - got;
@@ -465,7 +471,7 @@ export async function giveFood(sessionId: string, registrationId: string, want: 
     });
   }
   const party = (await loadFoodParty(sessionId, registrationId))!;
-  return { given, givenTotal, short, party };
+  return { given, givenTotal, givenNames, short, party };
 }
 
 /** Give one named person their plate. */

@@ -4,7 +4,7 @@
  * Scan-window management (admin) + serving-line scan actions (staff).
  *
  * Model: an event has scan "sessions" — entry check-in plus optional meal
- * windows (breakfast / lunch / dinner, per event day). Each ticket can be
+ * windows (breakfast / lunch / snacks / dinner, per event day). Each ticket can be
  * scanned at most once per session (unique index), so a QR that already went
  * through the lunch line is flagged loudly if it comes back during lunch,
  * but works again at dinner.
@@ -17,7 +17,9 @@ import { ensureScanTables } from "@/lib/scans/ensure";
 import { getActiveEvent, type EventDay } from "@/lib/queries/events";
 import { getConfig, setConfig } from "@/lib/system-config";
 
-const MEAL_KINDS = ["breakfast", "lunch", "dinner"] as const;
+// Snacks follow the same plate rules as dinner (lib/foodline/rules.ts):
+// the same passes get one, split by the same veg / non-veg / kid plates.
+const MEAL_KINDS = ["breakfast", "lunch", "snacks", "dinner"] as const;
 export type MealKind = (typeof MEAL_KINDS)[number];
 
 async function requireAdmin() {
@@ -36,6 +38,7 @@ async function requireStaff() {
 const KIND_LABEL: Record<string, string> = {
   breakfast: "Breakfast",
   lunch: "Lunch",
+  snacks: "Snacks",
   dinner: "Dinner",
 };
 
@@ -59,6 +62,7 @@ export type ScanSessionInfo = {
 
 export async function toggleMealWindowAction(kind: MealKind, dayKey: string, enable: boolean) {
   const s = await requireAdmin();
+  if (!(MEAL_KINDS as readonly string[]).includes(kind)) throw new Error("Unknown meal");
   await ensureScanTables();
   const db = getDb();
   const event = await getActiveEvent();

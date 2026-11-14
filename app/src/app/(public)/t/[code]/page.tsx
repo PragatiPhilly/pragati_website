@@ -6,13 +6,14 @@
 import Link from "next/link";
 import { cookies } from "next/headers";
 import { notFound, redirect } from "next/navigation";
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { getDb, schema } from "@/db/client";
 import { getSession } from "@/lib/auth/session";
 import { ensureScanTables } from "@/lib/scans/ensure";
 import { dayLabel, fmtClock, foodLabel } from "@/lib/ticket-labels";
 import { dailyState, daysLabel, type EventDayLite } from "@/lib/checkin/daily";
 import { isTicketVoided } from "@/lib/refunds";
+import { plateForWindow } from "@/lib/foodline/rules";
 import ScanCheckInButton from "./ScanCheckInButton";
 
 export const dynamic = "force-dynamic";
@@ -69,18 +70,60 @@ export default async function TicketPage({ params }: { params: Promise<{ code: s
     openMealSessions = open.map((s) => ({ id: s.id, label: s.label }));
   }
 
+  // Today's food windows (meals and snacks) for this pass. The QR that got
+  // them in at the gate is the same one the food line scans, so a late arrival
+  // can check in and go straight to the snack line.
+  type FoodToday = { id: string; label: string; kind: string; open: boolean; gets: boolean; givenAt: string | null };
+  let foodToday: FoodToday[] = [];
+  if (paid && day.today && type) {
+    await ensureScanTables();
+    const todayKey = day.today.key;
+    const wins = (await db.select().from(schema.scanSessions).where(eq(schema.scanSessions.eventId, reg.eventId))).filter(
+      (w) => w.dayKey === todayKey || w.dayKey === "all"
+    );
+    const given = wins.length
+      ? await db
+          .select()
+          .from(schema.ticketScans)
+          .where(and(eq(schema.ticketScans.ticketId, ticket.id), inArray(schema.ticketScans.sessionId, wins.map((w) => w.id))))
+      : [];
+    const order: Record<string, number> = { breakfast: 0, lunch: 1, snacks: 2, dinner: 3 };
+    foodToday = wins
+      .sort((a, b) => (order[a.kind] ?? 9) - (order[b.kind] ?? 9))
+      .map((w) => {
+        const g = given.find((x) => x.sessionId === w.id);
+        return {
+          id: w.id,
+          label: w.label.split(" · ").pop() ?? w.label,
+          kind: w.kind,
+          open: w.status === "open",
+          gets: plateForWindow(ticket, type, { kind: w.kind, dayKey: todayKey }, evDays.map((d) => d.key)).plate !== null,
+          givenAt: g
+            ? g.scannedAt.toLocaleTimeString("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit" })
+            : null,
+        };
+      });
+  }
+  const foodNames = foodToday.filter((f) => f.gets).map((f) => f.label);
+
   const status = cancelled
     ? { label: "CANCELLED — this pass was refunded", bg: "rgba(200,16,46,0.12)", fg: "var(--sindoor)", icon: "⛔" }
     : !paid
     ? { label: "NOT VALID — payment pending", bg: "rgba(200,16,46,0.12)", fg: "var(--sindoor)", icon: "⛔" }
     : wrongDay
       ? { label: `NOT FOR TODAY — valid ${daysLabel(day.covered, evDays)}`, bg: "rgba(200,16,46,0.12)", fg: "var(--sindoor)", icon: "📅" }
+      : checkedIn && !isAdmin
+        ? { label: `You're checked in${day.today ? " today" : ""} · ${inAtText}`, bg: "rgba(92,138,58,0.15)", fg: "var(--leaf-deep)", icon: "✅" }
       : checkedIn
         ? { label: `Already checked in${day.today ? " today" : ""} · ${inAtText}`, bg: "rgba(232,169,60,0.2)", fg: "var(--terracotta-deep)", icon: "🔁" }
         : { label: "VALID — ready to check in", bg: "rgba(92,138,58,0.15)", fg: "var(--leaf-deep)", icon: "✅" };
 
   return (
-    <div className="mx-auto max-w-md px-5 py-10" data-force-light>
+    // No data-force-light here: this page sits inside the public ThemeWorld,
+    // whose Kali sky, header and phone cards are dark by design. Forcing the
+    // light tokens put dark ink on those dark surfaces (unreadable on phones).
+    // Every colour below is a theme token, so it reads in Durga and Kali alike.
+    <div className="mx-auto max-w-md px-5 py-10">
       {/* status banner — the first thing the gate volunteer sees */}
       <div className="rounded-2xl px-5 py-4 mb-6 flex items-center gap-3 text-lg font-bold" style={{ background: status.bg, color: status.fg }}>
         <span className="text-2xl">{status.icon}</span> {status.label}
@@ -148,18 +191,42 @@ export default async function TicketPage({ params }: { params: Promise<{ code: s
                 width={224}
                 height={224}
                 className="w-56 h-56 rounded-2xl bg-white p-3"
-                style={{ boxShadow: "var(--shadow)", opacity: checkedIn ? 0.45 : 1 }}
+                style={{ boxShadow: "var(--shadow)" }}
               />
-              <p className="mt-3 text-sm font-semibold" style={{ color: checkedIn ? "var(--ink-soft)" : "var(--leaf-deep)" }}>
+              {/* Kept at full strength after check-in: the food line scans this same QR. */}
+              <p className="mt-3 text-sm font-semibold" style={{ color: "var(--leaf-deep)" }}>
                 {checkedIn
-                  ? day.today
-                    ? "Already used today"
-                    : "This pass has already been used"
-                  : "Show this QR at the gate — admits one person"}
+                  ? foodNames.length > 0
+                    ? `Checked in${inAtText ? ` at ${inAtText}` : ""} — keep this QR, it's also your pass for ${foodNames.join(" & ").toLowerCase()}`
+                    : `Checked in${inAtText ? ` at ${inAtText}` : ""}${day.today ? "" : " — this pass has been used"}`
+                  : foodNames.length > 0
+                    ? `Show this QR at the gate, then at ${foodNames.join(" & ").toLowerCase()} — one person`
+                    : "Show this QR at the gate — admits one person"}
               </p>
               <p className="mt-1 font-mono text-[11px] break-all" style={{ color: "var(--ink-soft)" }}>
                 {code}
               </p>
+            </div>
+          )}
+
+          {foodToday.length > 0 && (
+            <div className="mt-5 grid gap-1.5 text-sm">
+              {foodToday.map((f) => (
+                <p key={f.id} className="flex justify-between gap-3 rounded-xl px-3 py-2" style={{ background: "var(--accent-soft)" }}>
+                  <span className="font-semibold">
+                    {f.kind === "snacks" ? "🥟" : "🍛"} {f.label}
+                  </span>
+                  <span style={{ color: f.givenAt ? "var(--leaf-deep)" : "var(--ink-soft)" }} className="text-right">
+                    {!f.gets
+                      ? `not on this pass`
+                      : f.givenAt
+                        ? `✓ given ${f.givenAt}`
+                        : f.open
+                          ? "serving now — not given yet"
+                          : "not given yet"}
+                  </span>
+                </p>
+              ))}
             </div>
           )}
 
