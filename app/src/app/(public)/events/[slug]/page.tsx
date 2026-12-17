@@ -15,7 +15,8 @@ export const dynamic = 'force-dynamic';
 const THEME_BORDER: Record<string, string> = {
   durga: '#c8102e',
   kali: '#e8a93c',
-  saraswati: '#3b5876',
+  saraswati: '#c4420f',
+  boishakh: '#b5121f',
   none: '#e85f2c',
 };
 

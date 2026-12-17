@@ -117,3 +117,21 @@ export async function closeOutAndSwitchAction(
     return { ok: false, error: e instanceof Error ? e.message : "Something went wrong." };
   }
 }
+
+/** Switch the current event off: archive it and land the site on the year-round look (spec/21). */
+export async function endEventAction(genericDonations: boolean): Promise<{ ok: true; message: string } | { ok: false; error: string }> {
+  const admin = await requireAdmin();
+  try {
+    const { endCurrentEvent, LENS_COOKIE } = await import("@/lib/seasons");
+    const r = await endCurrentEvent({ genericDonations, actor: { userId: admin.userId, name: admin.name ?? admin.email } });
+    const { cookies } = await import("next/headers");
+    (await cookies()).delete({ name: LENS_COOKIE, path: "/admin" });
+    revalidatePath("/", "layout");
+    revalidatePath("/admin", "layout");
+    revalidatePassPages();
+    const filed = r.tagged.donations + r.tagged.payments;
+    return { ok: true, message: `${r.archived} is switched off and archived${filed ? `, with ${r.tagged.donations} donation(s) and ${r.tagged.payments} other payment(s) filed under it` : ""}. The website now shows the year-round planet.` };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Something went wrong." };
+  }
+}

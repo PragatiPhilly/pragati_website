@@ -1,11 +1,13 @@
 import { getAllConfig } from "@/lib/system-config";
 import { getSession } from "@/lib/auth/session";
 import SettingsForm from "./SettingsForm";
+import { sectionId, type Group } from "./groups";
+import LookPanel from "./LookPanel";
 import { requireSectionAccess } from "@/lib/auth/access";
 
 export const dynamic = "force-dynamic";
 
-const GROUPS: { title: string; note?: string; keys: { key: string; label: string; type?: "number" | "text" | "toggle" }[] }[] = [
+const GROUPS: Group[] = [
   {
     title: "Payments — methods",
     note: "Card (Square) is always available to buyers. Turn Zelle on only when you also want to accept bank transfers — it's off by default. The card processing fee is off (EC decision, Kali Pujo 2026); switch it back on here any time — tickets, donations, membership dues and the walk-in desk all follow. Super-admin only.",
@@ -30,21 +32,16 @@ const GROUPS: { title: string; note?: string; keys: { key: string; label: string
     title: "Membership & pricing",
     keys: [
       { key: "membership_annual_price_cents", label: "Annual membership price (cents)", type: "number" },
-      { key: "member_discount_mode", label: "Member discount mode (per_adult | whole_family)" },
-      { key: "member_mode", label: "Member claim mode at registration (honor = trust \"I'm a member\", no check | verify = require account/DB match)" },
+      { key: "member_discount_mode", label: "Member pricing applies to", options: [["per_adult", "Each adult who is a member"], ["whole_family", "The whole family on the booking"]] },
+      { key: "member_mode", label: "When someone says “I’m a member” while registering", options: [["honor", "Trust them, no check"], ["verify", "Check it against our member list"]] },
     ],
   },
   {
     title: "Donations",
-    note: "Flip to generic after each Pujo. pujo = festival framing (\"Pujo Sponsorship\": donors earmark bhog, dakshina, alpona…). generic = year-round giving with in-honor / in-memory options. Applies to the Donate page, the nav label, and the registration donation step.",
+    note: "Changes the Donate page, the menu label and the donation step in registration. Ending an event on the Events page offers to switch this back for you.",
     keys: [
-      { key: "donation_mode", label: "Donation mode (pujo | generic)" },
+      { key: "donation_mode", label: "How giving is described", options: [["generic", "Donate: year-round giving, in honour or in memory of someone"], ["pujo", "Pujo Sponsorship: donors choose bhog, dakshina, alpona…"]] },
     ],
-  },
-  {
-    title: "Website theme",
-    note: "auto = the public site wears the active event's look (set on the event in Admin → Events). durga | kali | saraswati = switch the whole public site to that look right now — e.g. kali before the Kali Pujo event is created. Admin, the gate page and printouts always stay light.",
-    keys: [{ key: "site_theme", label: "Theme (auto | durga | kali | saraswati)" }],
   },
   {
     title: "Registration",
@@ -56,9 +53,9 @@ const GROUPS: { title: string; note?: string; keys: { key: string; label: string
   },
   {
     title: "After the event — thank-you mode",
-    note: "auto = the homepage switches to a thank-you card by itself once the active event's end time passes (Register buttons step aside, concert Buy buttons hide), and switches back when a new event is made active. on = force it now. off = never. Update the numbers after each event — a blank number hides that box.",
+    note: "The card the homepage shows between an event's last hour and the moment you end it on the Events page. Update the numbers after each event; a blank number hides that box.",
     keys: [
-      { key: "post_event_mode", label: "Thank-you mode (auto | on | off)" },
+      { key: "post_event_mode", label: "Show the thank-you card", options: [["auto", "By itself, once the current event’s end time passes"], ["on", "Now"], ["off", "Never"]] },
       { key: "recap_title", label: "Title (blank = \"<event name> — thank you!\")" },
       { key: "recap_title_bn", label: "Bengali line (blank = \"<Bengali event name> সুসম্পন্ন\")" },
       { key: "recap_message", label: "Thank-you message" },
@@ -79,7 +76,7 @@ const GROUPS: { title: string; note?: string; keys: { key: string; label: string
     note: "An animated announcement banner in the top hero of the homepage. Turn it on, set the message, and it appears instantly — no redeploy.",
     keys: [
       { key: "home_banner_enabled", label: "Show the home banner", type: "toggle" },
-      { key: "home_banner_style", label: "Banner design (aurora = glowing marigold ring | alpona = self-drawing alpona + garland | toran = red panel with hanging marigold strings)" },
+      { key: "home_banner_style", label: "Banner design (Durga and Kali looks; the other looks have their own)", options: [["aurora", "Aurora: a glowing marigold ring"], ["alpona", "Alpona: draws itself, with a garland"], ["toran", "Toran: red panel, hanging marigolds"]] },
       { key: "home_banner_reveal", label: "Pandal curtain reveal (curtains part to reveal the banner, once per visit)", type: "toggle" },
       { key: "home_banner_text", label: "Banner message" },
       { key: "home_banner_cta_label", label: "Button label (blank = no button)" },
@@ -117,7 +114,6 @@ const GROUPS: { title: string; note?: string; keys: { key: string; label: string
       { key: "org_name", label: "Organization name" },
       { key: "org_address", label: "Address" },
       { key: "contact_email", label: "Public contact email" },
-      { key: "active_event_slug", label: "Active event slug (drives homepage + theme)" },
     ],
   },
 ];
@@ -131,9 +127,15 @@ export default async function SettingsPage() {
   return (
     <div className="max-w-3xl">
       <h1 className="font-[family-name:var(--font-display)] text-3xl font-black mb-1">Settings</h1>
-      <p className="text-sm mb-8" style={{ color: "var(--ink-soft)" }}>
-        Runtime configuration — changes apply instantly across the site. {!isSuper && "(Read-only: super-admin required to edit.)"}
+      <p className="text-sm mb-5" style={{ color: "var(--ink-soft)" }}>
+        Changes apply across the site straight away. {!isSuper && "(Read-only: super-admin required to edit.)"}
       </p>
+      <nav aria-label="Settings sections" className="mb-6 flex flex-wrap gap-2">
+        {[{ title: "Website look", id: "look" }, ...GROUPS.map((g) => ({ title: g.title, id: sectionId(g.title) }))].map((x) => (
+          <a key={x.id} href={`#${x.id}`} className="hairline rounded-full px-3.5 py-1.5 text-sm font-semibold hover:opacity-75">{x.title}</a>
+        ))}
+      </nav>
+      <div className="mb-6"><LookPanel setting={String(config.site_theme ?? "auto")} canEdit={isSuper} pujoDonations={config.donation_mode === "pujo"} /></div>
       <SettingsForm groups={GROUPS} values={config} readOnly={!isSuper} />
     </div>
   );

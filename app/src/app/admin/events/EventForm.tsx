@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { saveEventAction, type EventInput, type TicketTypeInput, type PromoInput } from "./save-actions";
 import { buildEventDays } from "@/lib/event-days";
+import { EVENT_KINDS, LOOKS, kindOf } from "@/config/year";
 import { HOME_BOX_STATS, emptyHomeBox, type HomeBox } from "@/lib/home-box";
 
 const emptyTicket = (dayKeys: string[] = []): TicketTypeInput => ({
@@ -83,13 +84,13 @@ export default function EventForm({ initial, suggestedBox }: { initial: EventInp
             <input className="input mt-1 font-mono text-sm" value={ev.slug} onChange={(e) => set({ slug: e.target.value })} />
           </label>
           <label className="text-xs font-semibold" style={{ color: "var(--ink-soft)" }}>
-            Theme (drives site look when active)
-            <select className="input mt-1" value={ev.theme} onChange={(e) => set({ theme: e.target.value })}>
-              <option value="durga">Durga</option>
-              <option value="kali">Kali</option>
-              <option value="saraswati">Saraswati</option>
-              <option value="none">None</option>
+            What kind of event?
+            <select className="input mt-1" value={kindOf(ev.theme).value} onChange={(e) => set({ theme: e.target.value })}>
+              {EVENT_KINDS.map((k) => (
+                <option key={k.value} value={k.value}>{k.en}</option>
+              ))}
             </select>
+            <span className="mt-1 block font-normal">While it is current, the website wears: {LOOKS.find((l) => l.value === kindOf(ev.theme).look)!.name}</span>
           </label>
         </div>
         <textarea className="input min-h-24" placeholder="Description (shown on the event page)" value={ev.description} onChange={(e) => set({ description: e.target.value })} />

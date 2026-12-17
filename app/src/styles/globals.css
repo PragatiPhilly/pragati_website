@@ -4,6 +4,7 @@
 @import "./thali.css";
 @import "./pujo-schedule.css";
 @import "./kali.css";
+@import "./worlds.css";
 
 /* ── Pragati theme system ─────────────────────────────────────────
    Three festival themes driven by data-theme on <html>.
@@ -35,6 +36,10 @@ html:has([data-force-light]) {
   --accent: var(--sindoor);
   --accent-soft: rgba(200, 16, 46, 0.08);
   --terracotta-fill: var(--terracotta);
+  --font-display: "Fraunces", Georgia, serif;
+  --font-serif: "Cormorant Garamond", Georgia, serif;
+  --font-sans: "Inter", system-ui, sans-serif;
+  --font-bangla: "Tiro Bangla", serif;
   color-scheme: light;
 }
 
@@ -66,28 +71,94 @@ html:has([data-force-light]) {
   color-scheme: dark;
 }
 
+/* Saraswati: the lotus lake (spec/21-year-round-worlds.md). Dawn water, palash
+   orange, deep lake ink. Text pairs checked at 4.5:1 or better on --bg and --card. */
 [data-theme="saraswati"] {
-  --bg: #fbe9a8;
-  --bg-soft: #f5e8c4;
-  --ink: #3b5876;
-  --ink-soft: #6a8094;
-  --line: rgba(59, 88, 118, 0.18);
-  --marigold: #e8a93c;
-  --marigold-bright: #f6c95e;
-  --marigold-pale: #f9dc8e;
-  --sindoor: #c8102e;
-  --sindoor-deep: #8e0a20;
-  --terracotta: #c2542b;
+  --bg: #e9f4f2;
+  --bg-soft: #f7fbf6;
+  --ink: #173d49;
+  --ink-soft: #3d606a;
+  --line: rgba(23, 61, 73, 0.16);
+  --marigold: #eab02e;
+  --marigold-bright: #f7cf5e;
+  --marigold-pale: #fdeeb8;
+  --sindoor: #c4420f;
+  --sindoor-deep: #9a3108;
+  --terracotta: #b23f10;
   --terracotta-deep: #8e3a1c;
-  --leaf-green: #7ba05b;
-  --leaf-deep: #4d7340;
-  --cream: #fbf6ec;
-  --card: #fffdf4;
+  --terracotta-fill: #c4420f;
+  --leaf-green: #7fbf92;
+  --leaf-deep: #2f7050;
+  --cream: #fffdf6;
+  --card: rgba(255, 255, 255, 0.9);
   --halo: rgba(255, 255, 255, 0.65);
-  --shadow: 0 30px 60px rgba(168, 117, 74, 0.25);
-  --accent: #3b5876;
-  --accent-soft: rgba(59, 88, 118, 0.1);
-  --terracotta-fill: var(--terracotta);
+  --shadow: 0 30px 60px rgba(20, 80, 100, 0.22);
+  --accent: #173d49;
+  --accent-soft: rgba(23, 61, 73, 0.09);
+  --font-display: "Marcellus", Georgia, serif;
+  --font-serif: "Marcellus", Georgia, serif;
+  --font-sans: "Albert Sans", system-ui, sans-serif;
+  color-scheme: light;
+}
+
+/* Boishakh: the river. Red and white, sky turquoise, turmeric. */
+[data-theme="boishakh"] {
+  --bg: #fdf0df;
+  --bg-soft: #fffaf0;
+  --ink: #33161a;
+  --ink-soft: #6a4546;
+  --line: rgba(51, 22, 26, 0.16);
+  --marigold: #e9a82c;
+  --marigold-bright: #f7c95a;
+  --marigold-pale: #ffe6ae;
+  --sindoor: #b5121f;
+  --sindoor-deep: #8a0c17;
+  --terracotta: #a8201c;
+  --terracotta-deep: #7d1512;
+  --terracotta-fill: #b5121f;
+  --leaf-green: #6fae4e;
+  --leaf-deep: #2f6b33;
+  --cream: #fffaf0;
+  --card: rgba(255, 252, 245, 0.94);
+  --halo: rgba(233, 168, 44, 0.5);
+  --shadow: 0 30px 60px rgba(120, 40, 20, 0.22);
+  --accent: #b5121f;
+  --accent-soft: rgba(181, 18, 31, 0.08);
+  --font-display: "Rozha One", Georgia, serif;
+  --font-serif: "Rozha One", Georgia, serif;
+  --font-sans: "Anek Latin", system-ui, sans-serif;
+  --font-bangla: "Galada", "Tiro Bangla", serif;
+  color-scheme: light;
+}
+
+/* Year-round: the stitched planet. Old-sari ivory, madder, indigo. */
+[data-theme="yearround"] {
+  --bg: #f6e8cc;
+  --bg-soft: #fffaf0;
+  --ink: #22131a;
+  --ink-soft: #5d4548;
+  --line: rgba(34, 19, 26, 0.18);
+  --marigold: #e9a82c;
+  --marigold-bright: #f5c25a;
+  --marigold-pale: #ffe6ae;
+  --sindoor: #a31c2e;
+  --sindoor-deep: #7d1220;
+  --terracotta: #a31c2e;
+  --terracotta-deep: #7d1220;
+  --terracotta-fill: #a31c2e;
+  --leaf-green: #7cb35a;
+  --leaf-deep: #2f6b3a;
+  --cream: #fff8e8;
+  --card: #fffaf0;
+  --halo: rgba(245, 194, 90, 0.5);
+  --shadow: 0 30px 60px rgba(60, 30, 20, 0.24);
+  --accent: #1d2b5f;
+  --accent-soft: rgba(29, 43, 95, 0.09);
+  --font-display: "Yatra One", Georgia, serif;
+  --font-serif: "Yatra One", Georgia, serif;
+  --font-sans: "Alegreya Sans", system-ui, sans-serif;
+  --font-bangla: "Atma", "Tiro Bangla", sans-serif;
+  color-scheme: light;
 }
 
 @theme inline {

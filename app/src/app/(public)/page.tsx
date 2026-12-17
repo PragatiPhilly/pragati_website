@@ -51,6 +51,9 @@ import { siteUrl } from '@/lib/site-url';
 import { formatCents } from '@/lib/pricing';
 import { site } from '@/config/site';
 import { getSiteTheme } from '@/lib/theme';
+import { isPujoKind } from '@/config/year';
+import FestivalHome from '@/components/worlds/FestivalHome';
+import PlanetHome from '@/components/worlds/PlanetHome';
 import { StringLights, Kandils, DiyaRow, Rangoli } from '@/components/site/DiwaliDecor';
 import EventRecap from '@/components/site/EventRecap';
 import { getPostEventMode, getRecap, isPostEvent } from '@/lib/season';
@@ -104,7 +107,15 @@ function Eyebrow({
   );
 }
 
+/** The site's look decides the homepage: a world, or the classic festival page. */
 export default async function HomePage() {
+  const look = await getSiteTheme();
+  if (look === 'yearround') return <PlanetHome />;
+  if (look === 'saraswati' || look === 'boishakh') return <FestivalHome look={look} />;
+  return <ClassicHome />;
+}
+
+async function ClassicHome() {
   const [
     active,
     events,
@@ -1078,7 +1089,7 @@ export default async function HomePage() {
                 <div className="arrow-circle">↗</div>
                 <div className="relative z-[2] p-5 w-full">
                   <span className="chip">
-                    {e.theme !== 'none' ? 'Pujo' : 'Community'}
+                    {isPujoKind(e.theme) ? 'Pujo' : 'Community'}
                   </span>
                   <h3
                     className="font-[family-name:var(--font-display)] text-xl font-bold"

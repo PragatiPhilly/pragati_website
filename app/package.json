@@ -27,6 +27,7 @@
     "react": "^19.2.7",
     "react-dom": "^19.2.7",
     "sharp": "^0.34.5",
+    "three": "^0.179.1",
     "zod": "^4.4.3"
   },
   "devDependencies": {
@@ -35,6 +36,7 @@
     "@types/qrcode": "^1.5.5",
     "@types/react": "^19.2.7",
     "@types/react-dom": "^19.2.3",
+    "@types/three": "^0.179.0",
     "drizzle-kit": "^0.31.10",
     "tailwindcss": "^4.3.2",
     "tsx": "^4.22.4",

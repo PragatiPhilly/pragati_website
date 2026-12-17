@@ -9,6 +9,9 @@ import { ensureExtraColumns } from "@/lib/schema-ensure";
 import { requireSectionAccess } from "@/lib/auth/access";
 import CloseOutPanel from "./CloseOutPanel";
 import ArchiveCard from "./ArchiveCard";
+import EndEventPanel from "./EndEventPanel";
+import { LOOKS, kindOf } from "@/config/year";
+import { resolveTheme } from "@/lib/theme";
 import { computeEventSummary, listArchives } from "@/lib/seasons";
 
 export const dynamic = "force-dynamic";
@@ -19,12 +22,16 @@ export default async function AdminEventsPage({ searchParams }: { searchParams: 
   await ensureExtraColumns(); // ticket_types.online_closed_at
   const db = getDb();
   const events = await db.select().from(schema.events).orderBy(desc(schema.events.startsAt));
+  const siteTheme = await getConfig<string>("site_theme");
   const allTypes = await db
     .select()
     .from(schema.ticketTypes)
     .where(isNull(schema.ticketTypes.archivedAt))
     .orderBy(asc(schema.ticketTypes.displayOrder));
   const activeSlug = await getConfig<string>("active_event_slug");
+  const pujoDonations = (await getConfig<string>("donation_mode")) === "pujo";
+  const lookName = (theme: string) => LOOKS.find((l) => l.value === kindOf(theme).look)!.name;
+  const liveLook = LOOKS.find((l) => l.value === resolveTheme(siteTheme, events.find((e) => e.slug === activeSlug)?.theme))!;
 
   // Seasons (spec/19): closed events keep a frozen summary; the next event
   // waiting to start gets the one "close & start" button.
@@ -56,6 +63,11 @@ export default async function AdminEventsPage({ searchParams }: { searchParams: 
           ✅ Done. {done.slice(0, 600)}
         </p>
       )}
+      {!active && (
+        <p className="festive-card p-4 mb-6 text-sm" role="status">
+          <strong>No event is current.</strong> The website is showing the <strong>{liveLook.name}</strong> look. {next ? `Start ${next.name} below when you are ready to open registration.` : "Create the next event and start it here when you are ready."}
+        </p>
+      )}
       {next && (
         <CloseOutPanel
           current={
@@ -84,7 +96,7 @@ export default async function AdminEventsPage({ searchParams }: { searchParams: 
                     {e.name}{" "}
                     {activeSlug === e.slug && (
                       <span className="text-xs align-middle font-bold uppercase tracking-wide rounded-full px-2.5 py-1 ml-1" style={{ background: "var(--accent-soft)", color: "var(--sindoor)" }}>
-                        active · drives site theme
+                        current event
                       </span>
                     )}
                     {archive && activeSlug !== e.slug && (
@@ -99,16 +111,17 @@ export default async function AdminEventsPage({ searchParams }: { searchParams: 
                     )}
                   </p>
                   <p className="text-sm mt-1" style={{ color: "var(--ink-soft)" }}>
-                    /{e.slug} · theme: {e.theme} · {fmtWhen(e)} · {e.venueName}
+                    {[kindOf(e.theme).en, fmtWhen(e), e.venueName].filter(Boolean).join(" · ")} · website look: {lookName(e.theme)}
                   </p>
                 </div>
                 <div className="flex gap-2">
                   <Link href={`/admin/events/${e.id}/edit`} className="btn-secondary !py-2 !px-4 text-xs">
                     Edit
                   </Link>
-                  {activeSlug !== e.slug && e.id !== next?.id && !archive && <SetActiveButton slug={e.slug} />}
+                  {activeSlug !== e.slug && e.id !== next?.id && (!archive || !active) && <SetActiveButton slug={e.slug} again={!!archive} />}
                 </div>
               </div>
+              {activeSlug === e.slug && e.startsAt <= now && <EndEventPanel name={e.name} over={e.endsAt <= now} pujoDonations={pujoDonations} restarts={next?.name} />}
               {archive && activeSlug !== e.slug && (
                 <ArchiveCard eventId={e.id} summary={archive.summary} closedAt={archive.closedAt.toISOString()} closedBy={archive.closedByName} />
               )}

@@ -32,7 +32,28 @@ export default async function RegisterPage({
   }
 
   const base = slugParam ? { slug: slugParam } : await getActiveEvent();
-  if (!base) notFound();
+  // Between events nothing is current (spec/21): say so, don't 404 an old link.
+  if (!base) {
+    const { listPublishedEvents } = await import("@/lib/queries/events");
+    const soon = (await listPublishedEvents()).filter((e) => !eventHasEnded(e));
+    if (soon.length > 0) redirect(`/events/${soon[0].slug}`);
+    return (
+      <ThemeWorld>
+        <Header />
+        <div className="mx-auto max-w-lg px-5 py-24 text-center">
+          <p className="font-[family-name:var(--font-bangla)] text-xl mb-1" style={{ color: "var(--sindoor)" }}>আসছে বছর আবার হবে</p>
+          <h1 className="font-[family-name:var(--font-display)] text-3xl font-black mb-3">Nothing to register for just now</h1>
+          <p className="leading-relaxed" style={{ color: "var(--ink-soft)" }}>
+            Registration for our next celebration will open here. Already booked? Your tickets are under <Link href="/lookup" className="underline underline-offset-4">Find my tickets</Link>.
+          </p>
+          <div className="mt-8 flex flex-wrap justify-center gap-3">
+            <Link href="/signup" className="btn-primary">Become a member</Link>
+            <Link href="/events" className="btn-secondary">See events</Link>
+          </div>
+        </div>
+      </ThemeWorld>
+    );
+  }
   const full = await getEventBySlug(base.slug);
   if (!full || full.status !== "published") notFound();
 

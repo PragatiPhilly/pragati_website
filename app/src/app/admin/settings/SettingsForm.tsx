@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { saveSettingsAction } from "./actions";
 
-type Group = { title: string; note?: string; keys: { key: string; label: string; type?: "number" | "text" | "toggle" }[] };
+import { sectionId, type Group } from "./groups";
 
 export default function SettingsForm({
   groups,
@@ -23,7 +23,7 @@ export default function SettingsForm({
   return (
     <div className="grid gap-6">
       {groups.map((g) => (
-        <div key={g.title} className="festive-card p-6">
+        <div key={g.title} id={sectionId(g.title)} className="festive-card p-6 scroll-mt-24">
           <h2 className="font-[family-name:var(--font-display)] text-lg font-bold mb-1">{g.title}</h2>
           {g.note && (
             <p className="text-xs mb-4 rounded-lg px-3 py-2" style={{ background: "var(--accent-soft)", color: "var(--ink-soft)" }}>
@@ -32,7 +32,29 @@ export default function SettingsForm({
           )}
           <div className="grid gap-4 mt-3">
             {g.keys.map((k) =>
-              k.type === "toggle" ? (
+              k.options ? (
+                <fieldset key={k.key} disabled={readOnly}>
+                  <legend className="text-sm font-semibold">{k.label}</legend>
+                  <div className="mt-2 grid gap-2">
+                    {/* a stored value that isn't in the list is shown as it is, never silently changed */}
+                    {(k.options.some(([v]) => v === form[k.key]) ? k.options : [...k.options, [form[k.key], form[k.key] || "Not set"] as [string, string]]).map(([v, says]) => (
+                      <label key={v} className="flex cursor-pointer items-center gap-3 rounded-xl px-4 py-2.5 text-sm" style={{ border: form[k.key] === v ? "2px solid var(--sindoor)" : "1px solid var(--line)" }}>
+                        <input
+                          type="radio"
+                          name={k.key}
+                          value={v}
+                          checked={form[k.key] === v}
+                          onChange={() => {
+                            setSaved(false);
+                            setForm((f) => ({ ...f, [k.key]: v }));
+                          }}
+                        />
+                        {says}
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+              ) : k.type === "toggle" ? (
                 <div key={k.key} className="flex items-center justify-between gap-4 text-sm font-semibold">
                   <span>{k.label}</span>
                   <button

@@ -3,7 +3,8 @@
 import { useTransition } from "react";
 import { setActiveEventAction } from "./actions";
 
-export default function SetActiveButton({ slug }: { slug: string }) {
+/** `again` = an event that was switched off and can be brought back. */
+export default function SetActiveButton({ slug, again = false }: { slug: string; again?: boolean }) {
   const [pending, startTransition] = useTransition();
   return (
     <button
@@ -11,7 +12,7 @@ export default function SetActiveButton({ slug }: { slug: string }) {
       disabled={pending}
       onClick={() => startTransition(() => setActiveEventAction(slug))}
     >
-      {pending ? "…" : "Make active (theme + homepage)"}
+      {pending ? "…" : again ? "Make current again" : "Make current"}
     </button>
   );
 }

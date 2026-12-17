@@ -183,6 +183,8 @@ export type EventSummary = {
   donations: { count: number; amount: number };
   plates: { given: number; offList: number } | null;
   byPass: { name: string; sold: number }[];
+  /** set when the event was switched off before its end time: the end it had, put back if it is made current again */
+  endedEarlyFrom?: string;
 };
 
 const KID_BANDS = new Set(["child_5_18", "child_5_12", "child_5_11", "child_12_17", "child_under_5"]);
@@ -319,19 +321,41 @@ export async function listArchives(): Promise<Archive[]> {
 
 export type CloseOutResult = { archived: string; tagged: { payments: number; donations: number }; nowCurrent: string; published: boolean };
 
+type Actor = { userId: string; name: string | null };
+
+/**
+ * Steps 1 and 2 of closing an event: file every not-yet-filed donation, due and
+ * unmatched payment under it (season_tags; amounts and statuses are never
+ * touched), then freeze its final numbers (event_archives). Safe to repeat:
+ * tagging only fills gaps and the archive row is upserted.
+ */
+async function archiveEvent(db: Db, outgoing: Event, nextId: string | null, actor: Actor, extra: Partial<EventSummary> = {}): Promise<CloseOutResult["tagged"]> {
+  const a = await loadAttribution(db);
+  const { listPayments } = await import("@/lib/ledger");
+  const unfiledPays = (await listPayments()).filter((p) => paymentEventId(a, p) === null);
+  const unfiledDons = (await db.select({ id: schema.donations.id }).from(schema.donations)).filter((d) => donationEventId(a, d.id) === null);
+  for (const p of unfiledPays)
+    await db.execute(sql`INSERT INTO season_tags (entity_kind, entity_id, event_id) VALUES ('payment', ${p.id}, ${outgoing.id}) ON CONFLICT DO NOTHING`);
+  for (const d of unfiledDons)
+    await db.execute(sql`INSERT INTO season_tags (entity_kind, entity_id, event_id) VALUES ('donation', ${d.id}, ${outgoing.id}) ON CONFLICT DO NOTHING`);
+
+  // freeze the numbers AFTER filing, so the snapshot includes what was just filed
+  const summary = { ...(await computeEventSummary(outgoing.id, { isCurrent: false })), ...extra };
+  await db.execute(sql`INSERT INTO event_archives (event_id, closed_by, closed_by_name, next_event_id, summary)
+    VALUES (${outgoing.id}, ${actor.userId}, ${actor.name}, ${nextId}, ${JSON.stringify(summary)}::jsonb)
+    ON CONFLICT (event_id) DO UPDATE SET closed_at = now(), closed_by = EXCLUDED.closed_by, closed_by_name = EXCLUDED.closed_by_name,
+      next_event_id = EXCLUDED.next_event_id, summary = EXCLUDED.summary`);
+  return { payments: unfiledPays.length, donations: unfiledDons.length };
+}
+
 /**
  * Close the current event and make `nextEventId` the current one — the one
- * button on Admin → Events. In order:
- *   1. file every not-yet-filed donation / dues / unmatched payment under the
- *      outgoing event (season_tags; amounts and statuses are never touched)
- *   2. freeze the outgoing event's final numbers (event_archives)
- *   3. make the next event active (and, if asked, publish it so registration opens)
- * Safe to repeat: tagging only fills gaps and the archive row is upserted.
+ * button on Admin → Events. Archives the outgoing event (archiveEvent), makes
+ * the next one active and, if asked, publishes it so registration opens. The
+ * site's look goes back to "follow the current event", so the new one's sets in
+ * even if a look had been pinned for the last.
  */
-export async function closeOutAndSwitch(
-  nextEventId: string,
-  opts: { publish: boolean; actor: { userId: string; name: string | null } }
-): Promise<CloseOutResult> {
+export async function closeOutAndSwitch(nextEventId: string, opts: { publish: boolean; actor: Actor }): Promise<CloseOutResult> {
   await ensureSeasonSchema();
   const db = getDb();
   const activeSlug = await getConfig<string>("active_event_slug");
@@ -341,29 +365,16 @@ export async function closeOutAndSwitch(
   if (!next) throw new Error("That event no longer exists.");
   if (outgoing && outgoing.id === next.id) throw new Error(`${next.name} is already the current event.`);
 
-  let tagged = { payments: 0, donations: 0 };
-  if (outgoing) {
-    const a = await loadAttribution(db);
-    const { listPayments } = await import("@/lib/ledger");
-    const unfiledPays = (await listPayments()).filter((p) => paymentEventId(a, p) === null);
-    const unfiledDons = (await db.select({ id: schema.donations.id }).from(schema.donations)).filter((d) => donationEventId(a, d.id) === null);
-    for (const p of unfiledPays)
-      await db.execute(sql`INSERT INTO season_tags (entity_kind, entity_id, event_id) VALUES ('payment', ${p.id}, ${outgoing.id}) ON CONFLICT DO NOTHING`);
-    for (const d of unfiledDons)
-      await db.execute(sql`INSERT INTO season_tags (entity_kind, entity_id, event_id) VALUES ('donation', ${d.id}, ${outgoing.id}) ON CONFLICT DO NOTHING`);
-    tagged = { payments: unfiledPays.length, donations: unfiledDons.length };
+  const tagged = outgoing ? await archiveEvent(db, outgoing, next.id, opts.actor) : { payments: 0, donations: 0 };
 
-    // freeze the numbers AFTER filing, so the snapshot includes what was just filed
-    const summary = await computeEventSummary(outgoing.id, { isCurrent: false });
-    await db.execute(sql`INSERT INTO event_archives (event_id, closed_by, closed_by_name, next_event_id, summary)
-      VALUES (${outgoing.id}, ${opts.actor.userId}, ${opts.actor.name}, ${next.id}, ${JSON.stringify(summary)}::jsonb)
-      ON CONFLICT (event_id) DO UPDATE SET closed_at = now(), closed_by = EXCLUDED.closed_by, closed_by_name = EXCLUDED.closed_by_name,
-        next_event_id = EXCLUDED.next_event_id, summary = EXCLUDED.summary`);
-  }
+  // Brought back after being switched off early: give it back the end time it had.
+  const before = (await listArchives()).find((a) => a.eventId === next.id)?.summary.endedEarlyFrom;
+  if (before && new Date(before) > next.endsAt) await db.update(schema.events).set({ endsAt: new Date(before), updatedAt: new Date() }).where(eq(schema.events.id, next.id));
 
   if (opts.publish && next.status !== "published")
     await db.update(schema.events).set({ status: "published", updatedAt: new Date() }).where(eq(schema.events.id, next.id));
   await setConfig("active_event_slug", next.slug, opts.actor.userId);
+  await setConfig("site_theme", "auto", opts.actor.userId);
   await db.insert(schema.auditLog).values({
     userId: opts.actor.userId,
     action: "event_close_out",
@@ -372,6 +383,37 @@ export async function closeOutAndSwitch(
     changes: { closed: outgoing?.name ?? null, now_current: next.name, filed: tagged, published: opts.publish },
   });
   return { archived: outgoing?.name ?? "", tagged, nowCurrent: next.name, published: opts.publish || next.status === "published" };
+}
+
+/**
+ * Switch the current event off with nothing taking its place (spec/21): archive
+ * it exactly as above, leave no event current, and let the year-round look come
+ * on. Undo by making the event current again on Admin → Events.
+ */
+export async function endCurrentEvent(opts: { genericDonations: boolean; actor: Actor }): Promise<{ archived: string; tagged: CloseOutResult["tagged"] }> {
+  await ensureSeasonSchema();
+  const db = getDb();
+  const activeSlug = await getConfig<string>("active_event_slug");
+  const [outgoing] = activeSlug ? await db.select().from(schema.events).where(eq(schema.events.slug, activeSlug)) : [];
+  if (!outgoing) throw new Error("There is no current event to end.");
+  const now = new Date();
+  if (outgoing.startsAt > now) throw new Error(`${outgoing.name} hasn't started yet. To take it off the website, edit it and set it back to draft.`);
+  // Switched off before its end time (right after the last aarti, say): end it now,
+  // so registration closes and it counts as a past event everywhere.
+  const early = outgoing.endsAt > now;
+  const tagged = await archiveEvent(db, outgoing, null, opts.actor, early ? { endedEarlyFrom: outgoing.endsAt.toISOString() } : {});
+  if (early) await db.update(schema.events).set({ endsAt: now, updatedAt: now }).where(eq(schema.events.id, outgoing.id));
+  await setConfig("active_event_slug", "", opts.actor.userId);
+  await setConfig("site_theme", "auto", opts.actor.userId);
+  if (opts.genericDonations) await setConfig("donation_mode", "generic", opts.actor.userId);
+  await db.insert(schema.auditLog).values({
+    userId: opts.actor.userId,
+    action: "event_close_out",
+    entityType: "events",
+    entityId: outgoing.id,
+    changes: { closed: outgoing.name, now_current: null, filed: tagged, donations_generic: opts.genericDonations },
+  });
+  return { archived: outgoing.name, tagged };
 }
 
 /** Admin tabs filter registrations by event id — a convenience for the pages. */

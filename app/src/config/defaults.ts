@@ -24,8 +24,10 @@ export const systemConfigDefaults: Record<string, unknown> = {
 
   active_event_slug: "durga-pujo-2026",
 
-  // ── website look (spec/17-kali-theme.md): auto = follow the active event's
-  //    theme; durga | kali | saraswati = force it. Staff screens stay light.
+  // ── website look (spec/21-year-round-worlds.md): auto = wear the current
+  //    event's look, or the year-round one when none is current. A look's name
+  //    (durga | kali | saraswati | boishakh | yearround) pins it. Admin →
+  //    Settings → Website look. Staff screens stay light.
   site_theme: "auto",
 
   // ── donations framing: generic | pujo (Pujo Sponsorship). Flip to "generic"

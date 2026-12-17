@@ -24,8 +24,16 @@ export const site = {
     { label: 'Find my tickets', bn: 'টিকিট', href: '/lookup' },
     { label: 'Contact', bn: 'যোগাযোগ', href: '/contact' },
   ],
-  themes: ['durga', 'kali', 'saraswati'] as const,
-  defaultTheme: 'durga' as const,
+  // durga and kali are the classic pages; saraswati, boishakh and yearround are
+  // the "world" looks (spec/21). yearround is also what shows between festivals.
+  themes: ['durga', 'kali', 'saraswati', 'boishakh', 'yearround'] as const,
+  defaultTheme: 'yearround' as const,
 } as const;
 
 export type ThemeName = (typeof site.themes)[number];
+
+/** Looks whose homepage is a live, scroll-through world. */
+export const WORLD_THEMES = ['saraswati', 'boishakh', 'yearround'] as const;
+export type WorldTheme = (typeof WORLD_THEMES)[number];
+export const isWorldTheme = (t: ThemeName): t is WorldTheme =>
+  (WORLD_THEMES as readonly string[]).includes(t);

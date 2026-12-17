@@ -8,7 +8,7 @@ export default async function Footer() {
   const registrationOpen = await publicRegistrationOpen();
   const nav = site.nav.map((n) => (n.href === "/donate" ? { ...n, label: donationLabel } : n));
   return (
-    <footer className="mt-24 border-t" style={{ borderColor: "var(--line)" }}>
+    <footer className="mt-24 border-t" style={{ borderColor: "var(--line)" }} data-stop="foot">
       {/* village pond with floating diyas */}
       <div className="pond" aria-hidden>
         <span className="floating-diya-pond" style={{ top: "58%", animationDelay: "0s" }} />

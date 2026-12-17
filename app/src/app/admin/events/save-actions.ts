@@ -1,5 +1,6 @@
 "use server";
 
+import { kindOf } from "@/config/year";
 import { revalidatePath } from "next/cache";
 import { and, eq, isNull } from "drizzle-orm";
 import { getDb, schema } from "@/db/client";
@@ -72,7 +73,7 @@ export async function saveEventAction(input: EventInput): Promise<{ ok: boolean;
     name: input.name.trim(),
     nameBengali: input.nameBengali.trim() || null,
     slug: input.slug.trim(),
-    theme: input.theme,
+    theme: kindOf(input.theme).value,
     description: input.description,
     startsAt,
     endsAt,
