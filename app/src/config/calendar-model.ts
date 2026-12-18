@@ -112,7 +112,10 @@ export type ReadyFacts = {
   venue: boolean;
   passes: number;
   boxChosen: boolean;
-  scheduleSet: boolean;
+  /** the event's own homepage sections that are switched on (spec/23) */
+  sections?: { schedule: boolean; programme: boolean; food: boolean };
+  /** kept for older callers: the schedule alone */
+  scheduleSet?: boolean;
   scanWindows: number;
   published: boolean;
   isCurrent: boolean;
@@ -120,7 +123,7 @@ export type ReadyFacts = {
 };
 
 export type ReadyStep = {
-  key: "date" | "time" | "venue" | "passes" | "box" | "schedule" | "dayof" | "website" | "current";
+  key: "date" | "time" | "venue" | "passes" | "box" | "sections" | "dayof" | "website" | "current";
   title: string;
   note: string;
   done: boolean;
@@ -136,7 +139,15 @@ export function readySteps(f: ReadyFacts): ReadyStep[] {
     { key: "passes", title: "Passes and prices", note: f.passes ? `${f.passes} ${f.passes === 1 ? "pass" : "passes"}` : "None yet. Nobody can register until there is at least one.", done: f.passes > 0 },
     { key: "box", title: "Box under the homepage picture", note: f.boxChosen ? "Chosen" : "Optional. Until you choose, it counts down to the event.", done: f.boxChosen, optional: true },
   ];
-  if (f.kind === "durga") steps.push({ key: "schedule", title: "Pujo schedule", note: f.scheduleSet ? "Set for these dates" : "Timings for each day, and the flyer", done: f.scheduleSet });
+  const sec = f.sections ?? { schedule: !!f.scheduleSet, programme: false, food: false };
+  const onNames = (["schedule", "programme", "food"] as const).filter((k) => sec[k]).map((k) => k[0].toUpperCase() + k.slice(1));
+  steps.push({
+    key: "sections",
+    title: "Schedule, programme and food",
+    note: onNames.length ? `On the homepage: ${onNames.join(", ")}` : "Optional. Each one shows on the homepage once you fill it in and switch it on.",
+    done: onNames.length > 0,
+    optional: true,
+  });
   steps.push(
     { key: "dayof", title: "Event-day setup", note: f.scanWindows ? `${f.scanWindows} meal or snack ${f.scanWindows === 1 ? "window" : "windows"} ready` : "Meal windows and plate colours. Ready once it is the current event.", done: f.scanWindows > 0, optional: true },
     { key: "website", title: "Shown on the website", note: f.published ? "On the Events page and the homepage" : "Hidden. Visitors can't see it yet.", done: f.published },

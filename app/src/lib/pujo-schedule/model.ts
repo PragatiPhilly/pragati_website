@@ -10,7 +10,7 @@
 
 export const TZ = "America/New_York";
 
-export type RiteKind = "puja" | "anjali" | "arati" | "sandhi" | "kumari" | "bisarjan" | "sindoor" | "bhog" | "other";
+export type RiteKind = "puja" | "anjali" | "arati" | "sandhi" | "kumari" | "bisarjan" | "sindoor" | "bhog" | "stage" | "games" | "other";
 
 /** Order = the admin "Type" dropdown. */
 export const RITE_KINDS: { value: RiteKind; label: string }[] = [
@@ -21,7 +21,9 @@ export const RITE_KINDS: { value: RiteKind; label: string }[] = [
   { value: "kumari", label: "Kumari Puja" },
   { value: "bisarjan", label: "Bisarjan" },
   { value: "sindoor", label: "Sindoor Khela" },
-  { value: "bhog", label: "Bhog" },
+  { value: "bhog", label: "Bhog or a meal" },
+  { value: "stage", label: "Songs, dance, programme" },
+  { value: "games", label: "Games and sport" },
   { value: "other", label: "Other" },
 ];
 const KIND_SET = new Set<string>(RITE_KINDS.map((k) => k.value));
@@ -443,10 +445,10 @@ export function googleCalendarUrl(r: FlatRite, opts: { location?: string | null;
 
 export type PublicFlyer = { src: string; width: number; height: number; download: string | null; fileName: string };
 
-export function publicFlyer(s: PujoSchedule): PublicFlyer | null {
+export function publicFlyer(s: PujoSchedule, eventId?: string | null): PublicFlyer | null {
   const f = s.flyer;
   if (!f || (!s.showFlyer && !s.allowDownload)) return null;
-  const stamp = encodeURIComponent(f.uploadedAt || "1");
+  const stamp = encodeURIComponent(f.uploadedAt || "1") + (eventId ? `&e=${encodeURIComponent(eventId)}` : "");
   const year = s.days[0]?.date.slice(0, 4) ?? "";
   const ext = /\.png$/i.test(f.download) ? "png" : "jpg";
   const fileName = `Pujo-Nirghonto-${year || "flyer"}.${ext}`;

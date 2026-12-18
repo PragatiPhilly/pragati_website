@@ -521,3 +521,25 @@ textarea.a-in { padding: 10px 12px; min-height: 84px; resize: vertical; }
 .a-set.is-wide .a-what { flex: 1 1 260px; }
 .a-set.is-wide .a-ctl { width: min(440px, 100%); }
 @media (max-width: 1100px) { .a-set.is-wide .a-ctl { width: 100%; justify-content: flex-start; } }
+
+/* event sections (spec/23) */
+.a-empty { border: 1.5px dashed var(--rule-2); border-radius: 14px; padding: 16px 18px; background: #fcfcf9; }
+.a-rowcard { border: 1px solid var(--rule); border-radius: 14px; padding: 12px 14px; background: #fff; }
+.a-rowcard.is-open { box-shadow: 0 6px 18px rgba(30, 35, 64, 0.07); border-color: var(--rule-2); }
+.a-rowcard-h { display: flex; align-items: center; gap: 6px; }
+.a-rowcard-t { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; background: none; border: 0; padding: 4px 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.a-rowcard-t .a-sm { margin-left: auto; }
+.a-ta { min-height: 64px; padding: 10px 12px; line-height: 1.45; resize: vertical; }
+.a-dish { display: flex; gap: 12px; align-items: flex-start; padding: 10px 0; border-top: 1px solid var(--rule); }
+.a-dish-pic { position: relative; flex: none; width: 64px; height: 64px; border-radius: 50%; overflow: hidden; box-shadow: 0 0 0 3px #eceee6; cursor: pointer; }
+.a-dish-pic img { width: 100%; height: 100%; object-fit: cover; }
+.a-dish-pic select { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.a-dish-pic::after { content: "Change"; position: absolute; left: 0; right: 0; bottom: 0; font-size: 10.5px; font-weight: 700; text-align: center; padding: 2px 0 4px; background: rgba(30, 35, 64, 0.65); color: #fff; pointer-events: none; }
+.a-dish-f { flex: 1; min-width: 0; display: grid; gap: 8px; }
+.a-dish-opts { display: flex; gap: 8px 14px; align-items: center; flex-wrap: wrap; }
+.a-check.sm { font-size: 14px; font-weight: 600; min-height: 28px; }
+.a-check.sm input { width: 18px; height: 18px; }
+.a-tabs.inpage a { display: inline-flex; align-items: center; gap: 6px; }
+.a-order { margin: 0; padding-top: 0; padding-left: 40px; display: grid; gap: 4px; color: var(--ink-2); }
+@media (max-width: 720px) { .a-dish-pic { width: 52px; height: 52px; } .a-tabs.inpage a .a-chip { display: none; } }
+.a-dish-f .a-row2 > * { flex-basis: 150px; }

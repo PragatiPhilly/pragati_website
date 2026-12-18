@@ -52,10 +52,16 @@ describe("calendar dates (spec/22-admin.md)", () => {
 });
 
 describe("getting an event ready", () => {
-  const base = { kind: "saraswati", timeSet: false, venue: false, passes: 0, boxChosen: false, scheduleSet: false, scanWindows: 0, published: true, isCurrent: false, isPast: false };
-  it("lists what is left, with the pujo schedule only for Durga Pujo", () => {
-    expect(readySteps(base).map((s) => s.key)).toEqual(["date", "time", "venue", "passes", "box", "dayof", "website", "current"]);
-    expect(readySteps({ ...base, kind: "durga" }).map((s) => s.key)).toContain("schedule");
+  const base = { kind: "saraswati", timeSet: false, venue: false, passes: 0, boxChosen: false, scanWindows: 0, published: true, isCurrent: false, isPast: false };
+  it("lists what is left, with the event's own sections for every kind", () => {
+    expect(readySteps(base).map((s) => s.key)).toEqual(["date", "time", "venue", "passes", "box", "sections", "dayof", "website", "current"]);
+    expect(readySteps({ ...base, kind: "picnic" }).map((s) => s.key)).toContain("sections");
+  });
+  it("says which sections are on", () => {
+    const step = readySteps({ ...base, sections: { schedule: true, programme: false, food: true } }).find((s) => s.key === "sections")!;
+    expect(step.done).toBe(true);
+    expect(step.note).toBe("On the homepage: Schedule, Food");
+    expect(readySteps(base).find((s) => s.key === "sections")!.optional).toBe(true);
   });
   it("counts passes as the step that opens registration", () => {
     expect(readySteps(base).find((s) => s.key === "passes")!.done).toBe(false);

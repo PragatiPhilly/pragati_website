@@ -64,7 +64,7 @@ export default async function EventPage({ params, searchParams }: { params: Prom
     venue: { href: "#cdp", label: "Set" },
     passes: { href: `/admin/events/${e.id}/edit#passes`, label: "Add passes" },
     box: { href: `/admin/events/${e.id}/edit#box`, label: "Choose" },
-    schedule: allowed.has("pujo_schedule") ? { href: "/admin/pujo-schedule", label: "Set" } : null,
+    sections: allowed.has("pujo_schedule") ? { href: `/admin/website/event/${e.id}`, label: "Fill in" } : null,
     dayof: allowed.has("scans") ? { href: "/admin/scans", label: "Open" } : null,
     website: { href: "#web", label: "Show it" },
     current: isNext ? { href: "#start", label: "Start" } : null,

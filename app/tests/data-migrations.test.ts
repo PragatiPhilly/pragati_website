@@ -28,6 +28,7 @@ const KALI_JOB = "2026-11-setup-kali-pujo-2026";
 const KALI_FIX_JOB = "2026-11-fix-kali-pujo-2026-times";
 const KALI_BOX_JOB = "2026-11-kali-home-box-numbers";
 const CAL_JOB = "2026-12-calendar-2027";
+const SECTIONS_JOB = "2026-12-event-sections";
 
 beforeAll(async () => {
   const db = getDb();
@@ -84,7 +85,7 @@ beforeAll(async () => {
 describe("self-applying data migrations", () => {
   it("applies every pending job on the first run", async () => {
     const ran = await runPendingDataMigrations();
-    expect(ran.map((r) => r.key).sort()).toEqual([LEDGER_JOB, PHONE_JOB, REPAIR_JOB, DON_JOB, KALI_JOB, KALI_FIX_JOB, KALI_BOX_JOB, CAL_JOB].sort());
+    expect(ran.map((r) => r.key).sort()).toEqual([LEDGER_JOB, PHONE_JOB, REPAIR_JOB, DON_JOB, KALI_JOB, KALI_FIX_JOB, KALI_BOX_JOB, CAL_JOB, SECTIONS_JOB].sort());
     // the recorded detail is what shows up in the admin health panel, so it has
     // to reflect what actually happened
     expect(ran.find((r) => r.key === PHONE_JOB)!.result).toContain("filled 2 blank phone field(s)");
@@ -120,7 +121,7 @@ describe("self-applying data migrations", () => {
   it("records each job as done so the state is inspectable", async () => {
     const status = await dataMigrationStatus();
     expect(status.every((s) => s.status === "done")).toBe(true);
-    expect(status.map((s) => s.key).sort()).toEqual([LEDGER_JOB, PHONE_JOB, REPAIR_JOB, DON_JOB, KALI_JOB, KALI_FIX_JOB, KALI_BOX_JOB, CAL_JOB].sort());
+    expect(status.map((s) => s.key).sort()).toEqual([LEDGER_JOB, PHONE_JOB, REPAIR_JOB, DON_JOB, KALI_JOB, KALI_FIX_JOB, KALI_BOX_JOB, CAL_JOB, SECTIONS_JOB].sort());
   });
 
   it("puts the committee's 2027 calendar on the site once, dates only, without doubling", async () => {
@@ -138,6 +139,33 @@ describe("self-applying data migrations", () => {
     expect(et(sara.endsAt)).toBe("2027-02-13, 23:59");
     const { seedCalendar2027 } = await import("../src/lib/data-migrations");
     expect(await seedCalendar2027()).toMatch(/^added 0/);
+  });
+
+  it("gives the Pujo schedule and the Durga 2026 menu to their events, once", async () => {
+    const db = getDb();
+    const [durga] = await db
+      .insert(schema.events)
+      .values({ slug: "durga-pujo-2026", name: "Durga Pujo 2026", theme: "durga", startsAt: new Date("2026-10-09T22:00:00Z"), endsAt: new Date("2026-10-12T02:00:00Z"), status: "published" })
+      .returning();
+    const { moveToEventSections } = await import("../src/lib/data-migrations");
+    const said = await moveToEventSections();
+    expect(said).toMatch(/moved onto Durga Pujo 2026/);
+    expect(said).toMatch(/keeps its menu/);
+    const { getEventPage } = await import("../src/lib/event-page/server");
+    const page = await getEventPage(durga.id);
+    expect(page.schedule.days.map((d) => d.date)).toEqual(["2026-10-09", "2026-10-10", "2026-10-11"]);
+    expect(page.food.on).toBe(true);
+    expect(page.food.meals).toHaveLength(5);
+    expect(page.food.meals[0].dishes.some((d) => d.kids)).toBe(true);
+    expect(page.programme.posters).toBe(true);
+    // A second run changes nothing.
+    const again = await moveToEventSections();
+    expect(again).toMatch(/already has its own schedule/);
+    expect(again).not.toMatch(/keeps its menu/);
+    // Every other event starts with its sections off.
+    const sara = (await db.select().from(schema.events)).find((e) => e.slug === "saraswati-pujo-2027")!;
+    const empty = await getEventPage(sara.id);
+    expect([empty.schedule.enabled, empty.programme.on, empty.food.on]).toEqual([false, false, false]);
   });
 
   it("is safe when several instances boot at once — only one wins the claim", async () => {

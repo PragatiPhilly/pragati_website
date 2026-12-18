@@ -138,7 +138,7 @@ export const SETTINGS: SettingDef[] = [
   { key: "recap_cta_label", label: "Button words", help: "Optional, such as See the photos", kind: "text", section: "thanks", who: "visitors", words: "recap button" },
   { key: "recap_cta_href", label: "Button goes to", kind: "text", section: "thanks", who: "visitors", placeholder: "/gallery", words: "recap link" },
   // ── Website: menu and caterer
-  { key: "caterer_enabled", label: "Show the caterer's signboard", help: "The logo comes from Photos (tick “Caterer logo”)", kind: YN, section: "caterer", who: "visitors", words: "caterer menu food logo" },
+  { key: "caterer_enabled", label: "Use a caterer's signboard", help: "Then each event's Food can show it. The logo comes from Photos (tick “Caterer logo”)", kind: YN, section: "caterer", who: "visitors", words: "caterer menu food logo" },
   { key: "caterer_name", label: "Caterer name", help: "Read aloud by screen readers", kind: "text", section: "caterer", who: "visitors", words: "caterer" },
   { key: "caterer_url", label: "Caterer website", help: "Optional. Makes the signboard a link.", kind: "text", section: "caterer", who: "visitors", placeholder: "https://", words: "caterer website" },
   // ── Website: Donate page
@@ -153,7 +153,10 @@ export const SETTINGS_ELSEWHERE: { label: string; where: string; href: string; w
   { label: "Only serve people checked in at the door", where: "Event day, Food line", href: "/admin/food", words: "gate check in food rule" },
   { label: "Plate colours on the serving screen", where: "Event day, Scan setup", href: "/admin/scans", words: "food colour color veg non-veg kid" },
   { label: "Meal and snack windows", where: "Event day, Scan setup", href: "/admin/scans", words: "breakfast lunch dinner snacks windows scan sessions" },
-  { label: "Pujo schedule and flyer", where: "Website, Pujo schedule", href: "/admin/pujo-schedule", words: "schedule timings rituals flyer" },
+  { label: "An event's schedule and flyer", where: "Website, Schedule, programme and food", href: "/admin/website/event?tab=schedule", words: "schedule timings rituals flyer nirghonto pujo" },
+  { label: "An event's programme", where: "Website, Schedule, programme and food", href: "/admin/website/event?tab=programme", words: "programme program stage cultural concert posters perform games" },
+  { label: "An event's food and menu", where: "Website, Schedule, programme and food", href: "/admin/website/event?tab=food", words: "food menu bhog lunch dinner dishes thali veg kids" },
+  { label: "Sections on every page", where: "Website, Sections of the page", href: "/admin/website?part=sections", words: "sections about events people magazine verse membership donate hide show homepage" },
   { label: "Who can open which part of the admin", where: "Settings, Team and access", href: "/admin/roles", words: "roles access volunteer admin" },
 ];
 

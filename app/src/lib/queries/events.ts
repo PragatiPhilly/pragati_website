@@ -57,3 +57,9 @@ export async function getEventBySlug(slug: string) {
     .orderBy(asc(schema.ticketTypes.displayOrder));
   return { ...event, ticketTypes };
 }
+
+/** One event by id, any status; null when there is none. */
+export async function getEventById(id: string) {
+  const [ev] = await getDb().select().from(schema.events).where(eq(schema.events.id, id)).limit(1);
+  return ev ?? null;
+}

@@ -5,7 +5,7 @@
  */
 import Link from "next/link";
 import { YEAR, kindOf, type EventKind } from "@/config/year";
-import { eventsOfKind, loadHome, shortDates, type Home, type HomeEvent } from "@/lib/home";
+import { eventSections, eventsOfKind, loadHome, shortDates, type Home, type HomeEvent } from "@/lib/home";
 import { eventHasEnded } from "@/lib/season-model";
 import PhotoSlideshow from "@/components/site/PhotoSlideshow";
 import ScrollToTop from "@/components/site/ScrollToTop";
@@ -13,6 +13,7 @@ import FloatingRegister from "@/components/site/FloatingRegister";
 import WorldStage from "./WorldStage";
 import Until from "./Until";
 import { Banner, Boards, Fee, Heading, Magazine, Numbers } from "./parts";
+import { FoodBlock, ProgrammeBlock, ScheduleBlock } from "./sections";
 
 const RECENT = 300 * 864e5; // "celebrated" is worth saying for about ten months
 
@@ -26,9 +27,16 @@ export default async function PlanetHome() {
     const { next: n, last } = eventsOfKind(home, k.value);
     return !!n || (!!last && +now - +last.endsAt < RECENT);
   });
+  // The event the page is about (on now, else next): its own Schedule, Programme
+  // and Food come straight after the opening, drawn over its plot of the planet.
+  const own = await eventSections(next, now);
+  const kind = next ? kindOf(next.theme).value : "none";
+  const feature = next ? plots.findIndex((k) => k.value === kind) : -1;
+  const on = home.sections;
+  const open = !!next && next === registerFor;
 
   return (
-    <div className="world-home" data-plots={plots.map((k) => k.value).join(",")}>
+    <div className="world-home" data-plots={plots.map((k) => k.value).join(",")} data-feature={feature}>
       <WorldStage look="yearround" />
       <ScrollToTop />
       {registerFor && !recap && <FloatingRegister label={`Register for ${registerFor.name}`} />}
@@ -69,8 +77,25 @@ export default async function PlanetHome() {
         </nav>
       </section>
 
+      {own.schedule && <ScheduleBlock s={own.schedule} kind={kind} flyer={own.flyer} eventId={own.eventId!} />}
+      {own.programme && <ProgrammeBlock p={own.programme} kind={kind} home={home} slug={next!.slug} isCurrent={next === current} over={eventHasEnded(next!, now)} />}
+      {own.food && <FoodBlock f={own.food} kind={kind} caterer={own.caterer} ticketsHref={open ? `/events/${next!.slug}#tickets` : null} />}
+
       {plots.map((k, i) => <Plot key={k.value} kind={k} i={i} home={home} />)}
 
+      {on.about && (
+      <section id="about" data-stop="about" className="wd-sec">
+        <div className="wd-wrap">
+          <div className="wd-half">
+            <Heading bn="আমাদের লক্ষ্য, আমাদের পরিবার">Culture, compassion, continuity</Heading>
+            <p className="wd-lead">Formed in 1972, Pragati is among the oldest Bengali organizations on the East Coast: one cloth, sewn by many hands, with room for every neighbour, friend and stranger who wants to pick up a needle.</p>
+            <div className="wd-acts"><Link className="wd-btn a" href="/about">Read our story</Link></div>
+          </div>
+        </div>
+      </section>
+      )}
+
+      {on.events && (
       <section id="next" data-stop="next" className="wd-sec">
         <div className="wd-wrap">
           <div className="wd-half">
@@ -85,13 +110,13 @@ export default async function PlanetHome() {
             </ul>
             <div className="wd-acts">
               <Link className="wd-btn a" href="/events">All events</Link>
-              <Link className="wd-btn b" href="/contact">Suggest an event</Link>
             </div>
           </div>
         </div>
       </section>
+      )}
 
-      {past.length > 0 && (
+      {on.events && past.length > 0 && (
         <section id="past" data-stop="past" className="wd-sec wd-night">
           <div className="wd-wrap">
             <div className="wd-half wd-r">
@@ -102,23 +127,16 @@ export default async function PlanetHome() {
         </section>
       )}
 
-      <section id="about" data-stop="about" className="wd-sec">
-        <div className="wd-wrap">
-          <div className="wd-half">
-            <Heading bn="আমাদের লক্ষ্য, আমাদের পরিবার">Culture, compassion, continuity</Heading>
-            <p className="wd-lead">Formed in 1972, Pragati is among the oldest Bengali organizations on the East Coast: one cloth, sewn by many hands, with room for every neighbour, friend and stranger who wants to pick up a needle.</p>
-            <div className="wd-acts"><Link className="wd-btn a" href="/about">Read our story</Link></div>
-          </div>
-        </div>
-      </section>
-
+      {on.people && (
       <section id="people" data-stop="people" className="wd-sec wd-top">
         <div className="wd-wrap">
           <Heading bn="নেতৃত্ব">The hands that hold the needle</Heading>
           <Boards />
         </div>
       </section>
+      )}
 
+      {on.magazine && (
       <section id="magazine" data-stop="magazine" className="wd-sec">
         <div className="wd-wrap">
           <div className="wd-half wd-patch wd-pane">
@@ -127,7 +145,18 @@ export default async function PlanetHome() {
           </div>
         </div>
       </section>
+      )}
 
+      {on.verse && (
+      <section id="verse" data-stop="mantra" className="wd-sec wd-c wd-verse">
+        <div className="wd-wrap">
+          <p className="wd-bn" lang="bn"><span>মোদের গরব, মোদের আশা,</span><span>আ মরি বাংলা ভাষা!</span></p>
+          <p className="wd-tr">Our pride, our hope: ah, the Bengali tongue. (Atul Prasad Sen)</p>
+        </div>
+      </section>
+      )}
+
+      {on.membership && (
       <section id="join" data-stop="join" className="wd-sec">
         <div className="wd-wrap">
           <div className="wd-half">
@@ -140,7 +169,9 @@ export default async function PlanetHome() {
           </div>
         </div>
       </section>
+      )}
 
+      {on.donate && (
       <section id="give" data-stop="give" className="wd-sec wd-night wd-c wd-top">
         <div className="wd-wrap">
           <Heading bn="আপনার আশীর্বাদে">{home.donation.homeTitle}</Heading>
@@ -148,6 +179,7 @@ export default async function PlanetHome() {
           <div className="wd-acts wd-mid"><Link className="wd-btn a" href="/donate">{home.donation.homeCta}</Link></div>
         </div>
       </section>
+      )}
 
       <section id="again" data-stop="foot" className="wd-sec wd-night wd-c wd-again">
         <div className="wd-wrap">

@@ -35,10 +35,14 @@ export async function POST(req: Request) {
   if (!session) return NextResponse.json({ error: "Not authorized." }, { status: 401 });
 
   let file: File | null = null;
+  let eventId: string | null = null;
   try {
     const form = await req.formData();
     const f = form.get("file");
     file = f instanceof File ? f : null;
+    // The event whose schedule this flyer belongs to (spec/23); none = the old site-wide one.
+    const e = String(form.get("event") ?? "");
+    eventId = /^[0-9a-f-]{36}$/i.test(e) ? e : null;
   } catch {
     return NextResponse.json({ error: "That upload didn't arrive — please try again." }, { status: 400 });
   }
@@ -66,7 +70,7 @@ export async function POST(req: Request) {
     const display = await storeFlyerFile(`${base}.webp`, view.data, "image/webp");
     const download = await storeFlyerFile(`${base}.jpg`, full, "image/jpeg");
 
-    const current = await getPujoSchedule();
+    const current = await getPujoSchedule(eventId);
     const old = current.flyer;
     const flyer: Flyer = {
       display,
@@ -77,7 +81,7 @@ export async function POST(req: Request) {
       bytes: full.length,
       uploadedAt: new Date().toISOString(),
     };
-    await savePujoSchedule({ ...current, flyer }, session.userId);
+    await savePujoSchedule({ ...current, flyer }, session.userId, eventId);
     if (old) {
       await deleteFlyerFile(old.display);
       if (old.download !== old.display) await deleteFlyerFile(old.download);
@@ -87,24 +91,26 @@ export async function POST(req: Request) {
       userId: session.userId,
       action: "pujo_flyer_replaced",
       entityType: "system_config",
-      entityId: "pujo_schedule",
+      entityId: eventId ? `event_schedule:${eventId}` : "pujo_schedule",
       changes: { name: flyer.name, width: flyer.width, height: flyer.height },
     });
     revalidatePath("/");
-    revalidatePath("/admin/pujo-schedule");
-    return NextResponse.json({ ok: true, flyer: publicFlyer({ ...current, flyer, showFlyer: true, allowDownload: true }) });
+    revalidatePath("/admin/website/event", "layout");
+    return NextResponse.json({ ok: true, flyer: publicFlyer({ ...current, flyer, showFlyer: true, allowDownload: true }, eventId) });
   } catch (e) {
     console.error("[pujo-schedule] flyer upload failed:", e);
     return NextResponse.json({ error: e instanceof Error ? e.message : "Upload failed." }, { status: 500 });
   }
 }
 
-export async function DELETE() {
+export async function DELETE(req: Request) {
   const session = await staff();
   if (!session) return NextResponse.json({ error: "Not authorized." }, { status: 401 });
-  const current = await getPujoSchedule();
+  const e = new URL(req.url).searchParams.get("event") ?? "";
+  const eventId = /^[0-9a-f-]{36}$/i.test(e) ? e : null;
+  const current = await getPujoSchedule(eventId);
   const old = current.flyer;
-  await savePujoSchedule({ ...current, flyer: null }, session.userId);
+  await savePujoSchedule({ ...current, flyer: null }, session.userId, eventId);
   if (old) {
     await deleteFlyerFile(old.display);
     if (old.download !== old.display) await deleteFlyerFile(old.download);
@@ -113,9 +119,9 @@ export async function DELETE() {
     userId: session.userId,
     action: "pujo_flyer_removed",
     entityType: "system_config",
-    entityId: "pujo_schedule",
+    entityId: eventId ? `event_schedule:${eventId}` : "pujo_schedule",
   });
   revalidatePath("/");
-  revalidatePath("/admin/pujo-schedule");
+  revalidatePath("/admin/website/event", "layout");
   return NextResponse.json({ ok: true });
 }

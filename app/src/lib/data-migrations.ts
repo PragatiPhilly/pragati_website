@@ -463,6 +463,11 @@ const JOBS: Job[] = [
     describe: "Put the committee's 2027 calendar on the site: six events, dates only, shown on the website, no passes yet",
     run: seedCalendar2027,
   },
+  {
+    key: "2026-12-event-sections",
+    describe: "Give each event its own Schedule, Programme and Food: the Pujo schedule moves onto the event whose days it covers, and Durga Pujo 2026 keeps its menu and concert posters",
+    run: moveToEventSections,
+  },
 ];
 
 
@@ -720,4 +725,51 @@ export async function seedCalendar2027(): Promise<string> {
     made.push(c.slug);
   }
   return `added ${made.length} (${made.join(", ") || "none"}); already there ${skipped.length}${skipped.length ? ` (${skipped.join(", ")})` : ""}`;
+}
+
+
+/**
+ * Schedule, Programme and Food became per event (spec/23-sections.md). The one
+ * site-wide Pujo schedule moves onto the event whose days it covers, and Durga
+ * Pujo 2026 keeps the menu and the concert posters it was shown with. Nothing is
+ * deleted, and an event that already has its own section is left alone.
+ */
+export async function moveToEventSections(): Promise<string> {
+  const db = getDb();
+  await ensureExtraColumns();
+  const { getConfigFresh, setConfig } = await import("@/lib/system-config");
+  const { partKey, durga2026Food, sanitizeEventSchedule } = await import("@/lib/event-page/model");
+  const { easternYmd } = await import("@/lib/tz");
+  const events = await db.select({ id: schema.events.id, slug: schema.events.slug, name: schema.events.name, theme: schema.events.theme, startsAt: schema.events.startsAt, endsAt: schema.events.endsAt }).from(schema.events);
+  const has = async (key: string) => (await db.select({ key: schema.systemConfig.key }).from(schema.systemConfig).where(eq(schema.systemConfig.key, key))).length > 0;
+  const said: string[] = [];
+
+  const global = sanitizeEventSchedule(await getConfigFresh<unknown>("pujo_schedule"));
+  const days = global.days.map((d) => d.date);
+  // The event whose days it covers; failing that, that year's Durga Pujo (it was the Durga schedule).
+  const home = days.length
+    ? (events.find((e) => days.some((d) => d >= easternYmd(e.startsAt) && d <= easternYmd(e.endsAt))) ??
+      events.find((e) => e.slug === `durga-pujo-${days[0].slice(0, 4)}`))
+    : undefined;
+  if (!days.length) said.push("no Pujo schedule days to move");
+  else if (!home) said.push(`the Pujo schedule (${days[0]}…) matches no event; left where it was`);
+  else if (await has(partKey("schedule", home.id))) said.push(`${home.name} already has its own schedule`);
+  else {
+    await setConfig(partKey("schedule", home.id), global, "data-migration");
+    said.push(`Pujo schedule (${days.length} days, ${global.enabled ? "on" : "off"}) moved onto ${home.name}`);
+  }
+
+  const durga = events.find((e) => e.slug === "durga-pujo-2026");
+  if (!durga) said.push("no Durga Pujo 2026 event");
+  else {
+    if (!(await has(partKey("food", durga.id)))) {
+      await setConfig(partKey("food", durga.id), durga2026Food(), "data-migration");
+      said.push("Durga Pujo 2026 keeps its menu");
+    }
+    if (!(await has(partKey("programme", durga.id)))) {
+      await setConfig(partKey("programme", durga.id), { v: 1, on: true, titleBn: "", title: "", intro: "", items: [], posters: true, perform: false }, "data-migration");
+      said.push("Durga Pujo 2026 keeps its concert posters");
+    }
+  }
+  return said.join("; ");
 }

@@ -7,7 +7,10 @@ import { formatCents } from '@/lib/pricing';
 import Reveal from '@/components/site/Reveal';
 import MediaImg from '@/components/site/MediaImg';
 import MenuExplorer from '@/components/site/MenuExplorer';
-import { menuMatchesEvent } from '@/lib/pujo-menu';
+import { getEventPage } from '@/lib/event-page/server';
+import { headingFor, mealsForMenu, shownParts } from '@/lib/event-page/model';
+import { kindOf } from '@/config/year';
+import { fmtTime as clockTime, timeLabel } from '@/lib/pujo-schedule/model';
 import { eventHasEnded } from '@/lib/season-model';
 
 export const dynamic = 'force-dynamic';
@@ -297,6 +300,9 @@ export default async function EventDetailPage({
   const days = (event.days as EventDay[] | null) ?? [];
   const eventImage = await getEventImage(slug);
   const borderColor = THEME_BORDER[event.theme] ?? THEME_BORDER.none;
+  // The event's own Schedule, Programme and Food (Admin → Website, spec/23).
+  const own = shownParts(await getEventPage(event.id), eventHasEnded(event));
+  const kind = kindOf(event.theme).value;
 
   // Group ticket types so a long flat list becomes scannable.
   const adult = event.ticketTypes.filter((t) => t.ageBand === 'adult');
@@ -472,6 +478,64 @@ export default async function EventDetailPage({
         </Reveal>
       )}
 
+      {(own.schedule || own.programme) && (
+        <Reveal delay={0.2}>
+          <div className="mt-14 grid gap-6 md:grid-cols-2 items-start">
+            {own.schedule && (
+              <div id="schedule" className="festive-card p-6 scroll-mt-24">
+                <p className="font-[family-name:var(--font-bangla)] text-base" style={{ color: 'var(--terracotta)' }}>
+                  {headingFor('schedule', kind, own.schedule).bn}
+                </p>
+                <h2 className="font-[family-name:var(--font-display)] text-2xl font-bold mb-3">
+                  {headingFor('schedule', kind, own.schedule).en}
+                </h2>
+                {own.schedule.days.map((d) => (
+                  <div key={d.date} className="mt-3">
+                    <p className="text-sm font-bold" style={{ color: 'var(--ink-soft)' }}>
+                      {d.en || new Date(`${d.date}T12:00:00Z`).toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'long', month: 'long', day: 'numeric' })}
+                    </p>
+                    <ol className="mt-1">
+                      {d.rites.map((r, i) => (
+                        <li key={i} className="flex gap-4 py-2 border-t" style={{ borderColor: 'var(--line, rgba(0,0,0,0.08))' }}>
+                          <span className="w-28 shrink-0 font-bold text-sm" style={{ color: 'var(--sindoor)' }}>{timeLabel(r)}</span>
+                          <span>
+                            {r.name}
+                            {r.bn && <span className="block font-[family-name:var(--font-bangla)] text-sm" style={{ color: 'var(--ink-soft)' }}>{r.bn}</span>}
+                          </span>
+                        </li>
+                      ))}
+                    </ol>
+                  </div>
+                ))}
+              </div>
+            )}
+            {own.programme && own.programme.items.length > 0 && (
+              <div id="programme" className="festive-card p-6 scroll-mt-24">
+                <p className="font-[family-name:var(--font-bangla)] text-base" style={{ color: 'var(--terracotta)' }}>
+                  {headingFor('programme', kind, own.programme).bn}
+                </p>
+                <h2 className="font-[family-name:var(--font-display)] text-2xl font-bold mb-3">
+                  {headingFor('programme', kind, own.programme).en}
+                </h2>
+                {own.programme.intro && <p className="mb-3 leading-relaxed" style={{ color: 'var(--ink-soft)' }}>{own.programme.intro}</p>}
+                <ul>
+                  {own.programme.items.map((t, i) => (
+                    <li key={i} className="py-2 border-t" style={{ borderColor: 'var(--line, rgba(0,0,0,0.08))' }}>
+                      <p className="font-bold">
+                        {t.time && <span style={{ color: 'var(--sindoor)' }}>{clockTime(t.time)} · </span>}
+                        {t.en || t.bn}
+                        {t.en && t.bn && <span className="font-[family-name:var(--font-bangla)] font-normal" style={{ color: 'var(--ink-soft)' }}> {t.bn}</span>}
+                      </p>
+                      {t.text && <p className="text-sm leading-relaxed" style={{ color: 'var(--ink-soft)' }}>{t.text}</p>}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </div>
+        </Reveal>
+      )}
+
       {!ended && !onSale && (
       <Reveal delay={0.25}>
         <div id="tickets" className="mt-14 scroll-mt-24 festive-card p-6">
@@ -507,7 +571,7 @@ export default async function EventDetailPage({
               price. Pragati members save on every pass, all year.
             </p>
             <div className="flex flex-wrap gap-2">
-      {menuMatchesEvent(event) && (
+      {own.food && (
                 <a
                   href="#menu"
                   className="btn-secondary !py-1.5 !px-4 text-xs whitespace-nowrap"
@@ -603,10 +667,10 @@ export default async function EventDetailPage({
       </Reveal>
       )}
 
-      {menuMatchesEvent(event) && (
+      {own.food && (
         <section id="menu" className="mt-12 scroll-mt-24">
           <Reveal delay={0.1}>
-            <MenuExplorer />
+            <MenuExplorer meals={mealsForMenu(own.food)} poster={own.food.poster || null} />
           </Reveal>
         </section>
       )}

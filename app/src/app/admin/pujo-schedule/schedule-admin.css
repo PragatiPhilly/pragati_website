@@ -114,3 +114,7 @@
   .psa-dayhead { grid-template-columns: minmax(0, 1fr); }
   .psa-dayacts { justify-content: flex-start; }
 }
+
+/* an empty schedule: where to start (spec/23) */
+.psa-start { border: 1.5px dashed var(--line, #d9d4c7); border-radius: 14px; padding: 16px 18px; margin: 6px 0 14px; }
+.psa-start p { margin: 0 0 10px; }

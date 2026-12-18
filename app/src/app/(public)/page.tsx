@@ -33,7 +33,12 @@ import PhotoSlideshow from '@/components/site/PhotoSlideshow';
 import PosterPanels from '@/components/site/PosterPanels';
 import PastLineup from '@/components/site/PastLineup';
 import ThaliMenu from '@/components/site/ThaliMenu';
-import { menuOnHomepage, photoCredits } from '@/lib/pujo-menu';
+import { photoCredits } from '@/lib/pujo-menu';
+import { eventSections } from '@/lib/home';
+import { getSiteSections } from '@/lib/event-page/server';
+import { headingFor, mealsForMenu } from '@/lib/event-page/model';
+import { fmtTime as fmtClock } from '@/lib/pujo-schedule/model';
+import { kindOf } from '@/config/year';
 import {
   getCarouselImages,
   getSlideshowImages,
@@ -45,8 +50,7 @@ import MagazineShelf from '@/components/site/MagazineShelf';
 import CatererSign from '@/components/site/CatererSign';
 import { getCaterer } from '@/lib/caterer';
 import PujoSchedule from '@/components/site/PujoSchedule';
-import { getPujoSchedule, venueLine } from '@/lib/pujo-schedule/server';
-import { publicFlyer, scheduleVisible } from '@/lib/pujo-schedule/model';
+import { venueLine } from '@/lib/pujo-schedule/server';
 import { siteUrl } from '@/lib/site-url';
 import { formatCents } from '@/lib/pricing';
 import { site } from '@/config/site';
@@ -189,23 +193,31 @@ async function ClassicHome() {
   // The site's look (Settings → Website theme; auto = the active event's).
   const theme = await getSiteTheme();
   const isKali = theme === 'kali';
-  const caterer = featured && menuOnHomepage(featured) ? await getCaterer() : null;
-  // Pujo Nirghonto — read from the config snapshot already fetched above (no extra query)
-  const pujoSchedule = await getPujoSchedule();
-  const showSchedule = scheduleVisible(pujoSchedule, now);
+  // The featured event's own Schedule, Programme and Food (Admin → Website,
+  // spec/23), and the switches for the sections every page has.
+  const [own, on] = await Promise.all([eventSections(featured, now), getSiteSections()]);
+  const kind = kindOf(featured?.theme).value;
+  const caterer = own.caterer;
   // Thank-you mode (spec/16): once the featured event is over the countdown
   // becomes a recap card and every Register call-to-action steps aside.
   const postEvent = isPostEvent(await getPostEventMode(), featured, now);
+  // Register only while there is something to sell: an event on the calendar
+  // may have no passes yet (its page then says tickets go on sale later).
+  const featuredPasses = featured ? (events.find((e) => e.id === featured.id)?.passes ?? 0) : 0;
+  const registerOpen = !postEvent && featuredPasses > 0;
   const recap = postEvent && featured ? await getRecap(featured) : null;
   // Before the event: a countdown, or a past festival's numbers — picked per
   // event in Admin → Events → Edit → "Homepage box" (spec/20).
   const homeBox = featured && !recap ? await getHomeBox(featured.id) : null;
   const numbersCard = homeBox ? homeBoxCard(homeBox) : null;
-  // The bundled lineup posters (/public/lineup) are Durga Pujo 2026's
-  // concerts. Any other event shows a lineup only once its own posters are in
-  // Admin → Photos ("Event posters") — never last festival's artists (spec/17).
-  const showLineup =
-    posterPhotos.length > 0 || featured?.slug === 'durga-pujo-2026';
+  // The programme is the event's own (spec/23). Its posters are the ones ticked
+  // "Event posters" in Admin → Photos; the bundled ones (/public/lineup) are
+  // Durga Pujo 2026's concerts and only ever show for that event (spec/17).
+  const programme = own.programme;
+  const bundledPosters = featured?.slug === 'durga-pujo-2026';
+  const usePosters = !!programme?.posters && (posterPhotos.length > 0 || bundledPosters);
+  const showLineup = !!programme && (usePosters || (!postEvent && programme.items.length > 0) || !!programme.intro);
+  const progHead = headingFor('programme', kind, programme ?? undefined);
   // A banner still pointing at /register has nothing to sell once the event is
   // over — hide it. A banner linking anywhere else (an announcement) stays.
   const bannerOn =
@@ -223,7 +235,7 @@ async function ClassicHome() {
       <PetalTrail targetId="hero" />
       <ScrollToTop />
       {/* One CTA at a time: only appears when no real Register button is in view */}
-      {!postEvent && (
+      {registerOpen && (
         <FloatingRegister
           label={featured ? `Register for ${featured.name}` : 'Register'}
           note={showBanner && bannerDeadline?.trim() ? 'Early Bird ends soon' : undefined}
@@ -420,7 +432,7 @@ async function ClassicHome() {
             </Reveal>
             <Reveal delay={0.24}>
               <div className="mt-8 flex flex-col sm:flex-row sm:flex-nowrap gap-4 sm:items-center">
-                {postEvent ? (
+                {!registerOpen ? (
                   <Link
                     href="/signup"
                     className="btn-primary sm:whitespace-nowrap !px-7"
@@ -553,6 +565,21 @@ async function ClassicHome() {
         </div>
       )}
 
+      {/* ══════════ SCHEDULE — the terracotta temple wall (the event's own, Admin → Website) ══════════ */}
+      {own.schedule && (
+        <PujoSchedule
+          days={own.schedule.days}
+          flyer={own.flyer}
+          nowISO={now.toISOString()}
+          venue={venueLine(featured)}
+          pageUrl={siteUrl('/#schedule')}
+          eventId={own.eventId ?? undefined}
+          eventName={featured?.name}
+          heading={headingFor('schedule', kind, own.schedule)}
+          durga={kind === 'durga'}
+        />
+      )}
+
       {/* ══════════ THIS YEAR'S LINEUP — star nights ══════════ */}
       {showLineup && (
       <section
@@ -562,33 +589,30 @@ async function ClassicHome() {
         <Reveal>
           <div className={`text-center ${postEvent ? 'mb-7' : 'mb-12'}`}>
             <Eyebrow
-              bn="উৎসবের মঞ্চ"
-              en={`${isKali ? 'Pujo night' : 'Pujo weekend'} · ${postEvent ? 'thank you for coming' : 'live on stage'}`}
+              bn={progHead.bn}
+              en={`${isKali ? 'Pujo night' : kind === 'durga' ? 'Pujo weekend' : featured?.name ?? ''} · ${postEvent ? 'thank you for coming' : 'live on stage'}`}
               center
             />
             <h2
               className={`font-[family-name:var(--font-display)] font-black leading-tight ${postEvent ? 'text-2xl md:text-3xl' : 'text-3xl md:text-5xl'}`}
             >
-              <span
-                className="font-[family-name:var(--font-bangla)] block text-xl font-normal mb-2"
-                style={{ color: 'var(--terracotta)' }}
-              >
-                এই বছরের চমক
-              </span>
-              {featured?.slug === 'durga-pujo-2026' ? (
+              {bundledPosters && usePosters && !programme?.title ? (
                 <>
                   Two nights. Two{' '}
                   <em style={{ color: 'var(--sindoor)' }}>legends</em>.
                 </>
               ) : (
-                <>
-                  On stage this <em style={{ color: 'var(--sindoor)' }}>year</em>.
-                </>
+                progHead.en
               )}
             </h2>
+            {programme?.intro && (
+              <p className="mt-4 mx-auto max-w-2xl leading-relaxed" style={{ color: 'var(--ink-soft)' }}>
+                {programme.intro}
+              </p>
+            )}
           </div>
         </Reveal>
-        {postEvent ? (
+        {!usePosters ? null : postEvent ? (
           // The concerts are over — a compact "who played" strip instead of
           // two full-height posters (spec/17).
           <Reveal>
@@ -707,39 +731,72 @@ async function ClassicHome() {
             })}
           </div>
         )}
+        {programme && programme.items.length > 0 && !postEvent && (
+          <div className={`grid gap-5 ${usePosters ? 'mt-10' : ''} sm:grid-cols-2 ${programme.items.length >= 4 ? 'lg:grid-cols-4' : programme.items.length === 3 ? 'lg:grid-cols-3' : ''}`}>
+            {programme.items.map((t, i) => (
+              <Reveal key={i} delay={i * 0.06}>
+                <div className="festive-card p-6 h-full">
+                  {t.time && (
+                    <p className="text-sm font-bold" style={{ color: 'var(--sindoor)' }}>
+                      {fmtClock(t.time)}
+                    </p>
+                  )}
+                  {t.bn && (
+                    <p className="font-[family-name:var(--font-bangla)] text-3xl leading-tight" style={{ color: isKali ? 'var(--marigold-bright)' : 'var(--terracotta)' }}>
+                      {t.bn}
+                    </p>
+                  )}
+                  {t.en && <p className="font-bold text-lg mt-1">{t.en}</p>}
+                  {t.text && (
+                    <p className="text-sm mt-2 leading-relaxed" style={{ color: 'var(--ink-soft)' }}>
+                      {t.text}
+                    </p>
+                  )}
+                </div>
+              </Reveal>
+            ))}
+          </div>
+        )}
+        {programme?.perform && !postEvent && (
+          <div className="mt-8 text-center">
+            <Link href="/contact" className="btn-secondary !py-2.5 !px-6 text-sm">
+              Ask to perform
+            </Link>
+          </div>
+        )}
       </section>
       )}
 
-      {/* ══════════ PUJO NIRGHONTO — the terracotta temple wall (Admin → Pujo schedule) ══════════ */}
-      {showSchedule && (
-        <PujoSchedule
-          days={pujoSchedule.days}
-          flyer={publicFlyer(pujoSchedule)}
-          nowISO={now.toISOString()}
-          venue={venueLine(featured)}
-          pageUrl={siteUrl('/#schedule')}
-        />
-      )}
-
-      {/* ══════════ PUJO MENU — the Kolapata Thali (only for this year's Durga Pujo) ══════════ */}
-      {featured && menuOnHomepage(featured) && (
+      {/* ══════════ FOOD — the Kolapata Thali (the event's own, Admin → Website) ══════════ */}
+      {featured && own.food && (
         <section
           id="menu"
           className="mx-auto max-w-6xl px-5 pt-6 pb-12 scroll-mt-20"
         >
           <Reveal>
             <div className="text-center mb-10">
-              <Eyebrow bn="পুজোর ভোজ" en="Five meals · three days" center />
+              <Eyebrow
+                bn={headingFor('food', kind, own.food).bn}
+                en={(() => {
+                  const n = own.food.meals.length, d = new Set(own.food.meals.map((m) => m.date)).size;
+                  return `${n === 1 ? 'One meal' : `${n} meals`}${d > 1 ? ` · ${d} days` : ''}`;
+                })()}
+                center
+              />
               <h2 className="font-[family-name:var(--font-display)] text-3xl md:text-5xl font-black leading-tight">
-                <span
-                  className="font-[family-name:var(--font-bangla)] block text-xl font-normal mb-2"
-                  style={{ color: 'var(--terracotta)' }}
-                >
-                  পাঁচ বেলার ভোজ
-                </span>
-                A taste of <em style={{ color: 'var(--sindoor)' }}>Bengal</em>,
-                served.
+                {headingFor('food', kind, own.food).en === 'A taste of Bengal, served' ? (
+                  <>
+                    A taste of <em style={{ color: 'var(--sindoor)' }}>Bengal</em>, served.
+                  </>
+                ) : (
+                  headingFor('food', kind, own.food).en
+                )}
               </h2>
+              {own.food.intro && (
+                <p className="mt-4 mx-auto max-w-2xl leading-relaxed" style={{ color: 'var(--ink-soft)' }}>
+                  {own.food.intro}
+                </p>
+              )}
             </div>
           </Reveal>
           {caterer && (
@@ -747,26 +804,36 @@ async function ClassicHome() {
               <CatererSign caterer={caterer} />
             </Reveal>
           )}
-          <ThaliMenu ticketsHref={`/events/${featured.slug}#tickets`} />
-          <details className="thali-note">
-            <summary>
-              Photos show what each dish looks like. The Pujo kitchen&apos;s
-              plating will differ.
-            </summary>
-            <p>
-              Food photos from Unsplash by{' '}
-              {[...new Set(Object.values(photoCredits).map(([, who]) => who))]
-                .sort((a, b) => a.localeCompare(b))
-                .join(', ')}
-              .
-            </p>
-          </details>
+          <ThaliMenu
+            meals={mealsForMenu(own.food)}
+            poster={own.food.poster || null}
+            label={`${featured.name}: the menu`}
+            ticketsHref={registerOpen ? `/events/${featured.slug}#tickets` : null}
+          />
+          {own.food.meals.some((m) => m.dishes.some((d) => photoCredits[d.photo])) && (
+            <details className="thali-note">
+              <summary>
+                Photos show what each dish looks like. The kitchen&apos;s
+                plating will differ.
+              </summary>
+              <p>
+                Food photos from Unsplash by{' '}
+                {[...new Set(own.food.meals.flatMap((m) => m.dishes.map((d) => photoCredits[d.photo]?.[1])).filter(Boolean))]
+                  .sort((a, b) => a!.localeCompare(b!))
+                  .join(', ')}
+                .
+              </p>
+            </details>
+          )}
         </section>
       )}
+
 
       <AlponaDivider variant="lotus" />
 
       {/* ══════════ MISSION ══════════ */}
+      {on.about && (
+      <>
       <section className="mx-auto max-w-6xl px-5 py-10 grid md:grid-cols-[1fr_1.1fr] gap-14 items-center">
         <Reveal>
           {slideshowPhotos.length > 0 ? (
@@ -847,6 +914,8 @@ async function ClassicHome() {
           </p>
         </Reveal>
       </section>
+      </>
+      )}
 
       <AlponaDivider variant="flower" />
 
@@ -967,8 +1036,8 @@ async function ClassicHome() {
                 </p>
                 <div className="mt-9 flex flex-wrap gap-4 items-center">
                   <Link
-                    href="/register"
-                    data-register-cta
+                    href={registerOpen || !featured ? '/register' : `/events/${featured.slug}`}
+                    data-register-cta={registerOpen || undefined}
                     className="inline-flex items-center gap-2.5 rounded-full px-9 py-4 text-lg font-bold transition-transform hover:-translate-y-0.5"
                     style={{
                       background: 'var(--cream)',
@@ -976,7 +1045,7 @@ async function ClassicHome() {
                       boxShadow: '0 10px 30px rgba(0,0,0,0.3)',
                     }}
                   >
-                    Register →
+                    {registerOpen || !featured ? 'Register →' : 'See the details →'}
                   </Link>
                 </div>
               </div>
@@ -994,6 +1063,8 @@ async function ClassicHome() {
       <AlponaDivider variant="arrows" />
 
       {/* ══════════ EVENTS ══════════ */}
+      {on.events && (
+      <>
       <section id="events" className="mx-auto max-w-6xl px-5 py-10">
         <Reveal>
           <div className="flex items-end justify-between gap-6 flex-wrap mb-10">
@@ -1158,8 +1229,12 @@ async function ClassicHome() {
           {/* Only what is on the calendar shows here (Admin → Calendar). */}
         </div>
       </section>
+      </>
+      )}
 
       {/* ══════════ STATS STRIP ══════════ */}
+      {on.people && (
+      <>
       <section className="py-16">
         <div className="mx-auto max-w-6xl px-5 text-center">
           {/* <Reveal>
@@ -1220,8 +1295,12 @@ async function ClassicHome() {
           </div>
         </div>
       </section>
+      </>
+      )}
 
       {/* ══════════ MAGAZINE ══════════ */}
+      {on.magazine && (
+      <>
       <section className="mx-auto max-w-6xl px-5 py-20 grid md:grid-cols-[auto_1fr] gap-16 items-center">
         <Reveal>
           <MagazineShelf
@@ -1262,8 +1341,12 @@ async function ClassicHome() {
           </p>
         </Reveal>
       </section>
+      </>
+      )}
 
       {/* ══════════ SHLOKA BREAKER ══════════ */}
+      {on.verse && (
+      <>
       <Reveal>
         <div className="shloka">
           <p className="bn-quote">&ldquo;আসছে বছর আবার হবে&rdquo;</p>
@@ -1275,8 +1358,12 @@ async function ClassicHome() {
           </div>
         </div>
       </Reveal>
+      </>
+      )}
 
       {/* ══════════ MEMBERSHIP ══════════ */}
+      {on.membership && (
+      <>
       <section className="relative overflow-hidden py-16">
         {['5%', '20%', '35%', '55%', '70%', '85%'].map((left, i) => (
           <span
@@ -1359,8 +1446,12 @@ async function ClassicHome() {
           </Reveal>
         </div>
       </section>
+      </>
+      )}
 
       {/* ══════════ DONATE ══════════ */}
+      {on.donate && (
+      <>
       <section className="mx-auto max-w-6xl px-5 py-16">
         <Reveal>
           <div
@@ -1399,6 +1490,8 @@ async function ClassicHome() {
           </div>
         </Reveal>
       </section>
+      </>
+      )}
     </div>
   );
 }

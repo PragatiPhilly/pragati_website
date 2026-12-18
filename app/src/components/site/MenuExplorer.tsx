@@ -1,19 +1,15 @@
 'use client';
 
 /**
- * "What's cooking" — the full Pujo menu on the event page, day by day.
- * Lunch cards glow like afternoon, dinner cards like night. Every dish has
- * its photo, Bangla name and one line on what it is.
+ * "What's cooking" — the event's menu on its own page, day by day (the event's
+ * Food, Admin → Website, spec/23). Daytime cards glow like afternoon, evening
+ * cards like night. Every dish has its photo, Bangla name and one line on what it is.
  */
 import { useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
-import { PUJO_MENU, dishPhoto, plateFor, todayET, type Dish } from '@/lib/pujo-menu';
+import { dishSrc, plateFor, todayET, type Dish, type Meal } from '@/lib/pujo-menu';
 
-const DAYS = [
-  { key: 'fri', label: 'Friday', date: '2026-10-09', n: 9 },
-  { key: 'sat', label: 'Saturday', date: '2026-10-10', n: 10 },
-  { key: 'sun', label: 'Sunday', date: '2026-10-11', n: 11 },
-] as const;
+const mon = (date: string) => (date ? new Date(`${date}T12:00:00Z`).toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric' }) : '');
 
 function Mark({ plate }: { plate: Dish['plate'] }) {
   const nv = plate === 'nv';
@@ -47,13 +43,19 @@ function Seg<T extends string>({
   );
 }
 
-export default function MenuExplorer() {
+export default function MenuExplorer({ meals: all, poster }: { meals: Meal[]; poster?: string | null }) {
   const reduce = !!useReducedMotion();
   const today = todayET();
-  const [day, setDay] = useState<(typeof DAYS)[number]['key']>(DAYS.find((d) => d.date === today)?.key ?? 'fri');
+  const DAYS = [...new Set(all.map((m) => m.date))].map((date) => {
+    const first = all.find((m) => m.date === date)!;
+    return { key: date || 'day', label: first.day || 'The day', date, n: mon(date) };
+  });
+  const [day, setDay] = useState<string>(DAYS.find((d) => d.date === today)?.key ?? DAYS[0]?.key ?? 'day');
   const [veg, setVeg] = useState(false);
   const [kids, setKids] = useState(false);
-  const meals = PUJO_MENU.meals.filter((m) => m.dayKey === day);
+  const meals = all.filter((m) => (m.date || 'day') === day);
+  const hasVeg = all.some((m) => [...m.adults, ...m.kids].some((d) => d.plate !== 'both'));
+  const hasKids = all.some((m) => m.kids.length > 0);
 
   return (
     <div className="pmx">
@@ -63,6 +65,7 @@ export default function MenuExplorer() {
           What&apos;s cooking
         </h2>
         <div className="pmx-controls">
+          {hasVeg && (
           <Seg
             label="Plate"
             group="plate"
@@ -73,6 +76,8 @@ export default function MenuExplorer() {
               { v: 'veg', text: <><Mark plate="veg" /> Veg</> },
             ]}
           />
+          )}
+          {hasKids && (
           <Seg
             label="Menu"
             group="age"
@@ -83,25 +88,28 @@ export default function MenuExplorer() {
               { v: 'kids', text: 'Kids' },
             ]}
           />
+          )}
         </div>
       </div>
 
+      {DAYS.length > 1 && (
       <div className="pmx-days" role="tablist" aria-label="Day">
         {DAYS.map((d) => {
           const on = d.key === day;
-          const ms = PUJO_MENU.meals.filter((m) => m.dayKey === d.key).map((m) => m.meal);
+          const ms = all.filter((m) => (m.date || 'day') === d.key).map((m) => m.meal);
           return (
             <button key={d.key} type="button" role="tab" aria-selected={on} className="pmx-day" onClick={() => setDay(d.key)}>
               {on && <motion.span layoutId="pmx-day" className="pmx-day__on" transition={{ type: 'spring', stiffness: 380, damping: 32 }} />}
               <span className="relative">
                 <span className="w">{d.label}</span>
-                <span className="n">Oct {d.n}</span>
+                <span className="n">{d.n}</span>
                 <span className="m">{ms.join(' · ')}</span>
               </span>
             </button>
           );
         })}
       </div>
+      )}
 
       <AnimatePresence mode="wait" initial={false}>
         <motion.div
@@ -113,7 +121,7 @@ export default function MenuExplorer() {
           transition={{ duration: 0.3, ease: [0.2, 0.8, 0.2, 1] }}
         >
           {meals.map((m, mi) => {
-            const lunch = m.meal === 'Lunch';
+            const lunch = !(m.night ?? m.meal === 'Dinner');
             const list = plateFor(m, veg, kids);
             return (
               <article key={m.id} className={`pmx-meal ${lunch ? 'lunch' : 'dinner'}`}>
@@ -123,7 +131,7 @@ export default function MenuExplorer() {
                       {m.meal}
                       {kids ? ' · Kids' : ''}
                     </h3>
-                    <span className="bn">{lunch ? 'দুপুরের খাবার' : 'রাতের খাবার'}</span>
+                    <span className="bn">{m.bn || (lunch ? 'দুপুরের খাবার' : 'রাতের খাবার')}</span>
                   </div>
                   <span className="pmx-meal__sky" aria-hidden />
                 </header>
@@ -136,12 +144,12 @@ export default function MenuExplorer() {
                       transition={{ delay: reduce ? 0 : 0.08 + mi * 0.08 + i * 0.04, duration: 0.3 }}
                     >
                       {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={dishPhoto(x.slug)} alt="" loading="lazy" />
+                      <img src={dishSrc(x)} alt="" loading="lazy" />
                       <div>
                         <p className="nm">
-                          <Mark plate={x.plate} />
+                          {hasVeg && <Mark plate={x.plate} />}
                           <span>{x.name}</span>
-                          {x.special && <span className="only">Pujo special</span>}
+                          {x.star && <span className="only">Special</span>}
                         </p>
                         {x.bn && <p className="bn">{x.bn}</p>}
                         {x.about && <p className="ds">{x.about}</p>}
@@ -149,24 +157,24 @@ export default function MenuExplorer() {
                     </motion.li>
                   ))}
                 </ul>
-                <footer>
-                  {kids
-                    ? 'Kids plates come with Youth passes (5–18).'
-                    : `Included with a 🍛 "With food" pass for ${m.day}.`}
-                </footer>
+
               </article>
             );
           })}
         </motion.div>
       </AnimatePresence>
 
-      <div className="pmx-note">
-        <span><Mark plate="veg" /> Veg</span>
-        <span><Mark plate="nv" /> Non-veg</span>
-        <a href={PUJO_MENU.poster} target="_blank" rel="noreferrer">
-          Open the menu poster
-        </a>
-      </div>
+      {(hasVeg || poster) && (
+        <div className="pmx-note">
+          {hasVeg && <span><Mark plate="veg" /> Veg</span>}
+          {hasVeg && <span><Mark plate="nv" /> Non-veg</span>}
+          {poster && (
+            <a href={poster} target="_blank" rel="noreferrer">
+              Open the menu poster
+            </a>
+          )}
+        </div>
+      )}
     </div>
   );
 }

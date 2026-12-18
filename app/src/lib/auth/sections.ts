@@ -30,7 +30,8 @@ export type IconName =
   | "home" | "calendar" | "scan" | "money" | "people" | "mail" | "website" | "settings" | "search" | "switch" | "plus"
   | "check" | "chevron" | "back" | "alert" | "lock" | "clock" | "pin" | "receipt" | "bowl" | "pot" | "coupon" | "chart"
   | "bank" | "gift" | "scale" | "hourglass" | "trend" | "ticket" | "family" | "megaphone" | "send" | "eye" | "photo"
-  | "book" | "diya" | "key" | "log" | "more" | "close" | "copy" | "trash" | "spark" | "wifi" | "logout" | "external";
+  | "book" | "diya" | "key" | "log" | "more" | "close" | "copy" | "trash" | "spark" | "wifi" | "logout" | "external"
+  | "up" | "down" | "stage";
 
 export type NavGroup = {
   key: NavGroupKey;
@@ -105,7 +106,7 @@ export const SECTIONS: Section[] = [
   { key: "media", label: "Photos", href: "/admin/media", icon: "photo", group: "website", about: "Pictures for the homepage, events and the caterer logo", words: "photos images media gallery slideshow poster logo" },
   { key: "magazines", label: "Magazines", href: "/admin/magazines", icon: "book", group: "website", about: "The yearly magazine, by year", words: "magazine pdf" },
   // The homepage "Pujo, hour by hour" terracotta wall — timings + the flyer.
-  { key: "pujo_schedule", label: "Pujo schedule", href: "/admin/pujo-schedule", icon: "diya", group: "website", about: "Ritual timings for each day, and the flyer", words: "schedule nirghonto timings rituals flyer anjali" },
+  { key: "pujo_schedule", label: "Schedule, programme and food", href: "/admin/website/event", icon: "diya", group: "website", about: "Each event's own sections: timings and flyer, who is on stage, the menu", words: "schedule nirghonto timings rituals flyer anjali programme stage food menu bhog thali" },
 
   { key: "settings", label: "Settings", href: "/admin/settings", icon: "settings", group: "settings", about: "Payments, membership, registration, desk rules, email", words: "settings config zelle card fee membership price pause registration email backup organization" },
   { key: "roles", label: "Team and access", href: "/admin/roles", icon: "key", group: "settings", about: "Who can sign in, and what each role can open", words: "roles access users invite password admin volunteer" },

@@ -8,7 +8,8 @@ import { getConfig } from "@/lib/system-config";
 import { ensureExtraColumns } from "@/lib/schema-ensure";
 import { listArchives } from "@/lib/seasons";
 import { homeBoxKey } from "@/lib/home-box";
-import { getPujoSchedule } from "@/lib/pujo-schedule/server";
+import { getEventPage } from "@/lib/event-page/server";
+import { hasContent } from "@/lib/event-page/model";
 import { kindOf } from "@/config/year";
 import { easternYear, easternYmd } from "@/lib/tz";
 import { isTimeUnset, readySteps, type ReadyStep } from "@/config/calendar-model";
@@ -71,7 +72,8 @@ export function nextOnCalendar(events: CalendarEvent[], now = new Date()) {
 /** The checklist for one event. */
 export async function eventReadiness(e: CalendarEvent): Promise<ReadyStep[]> {
   const db = getDb();
-  let boxChosen = false, scanWindows = 0, scheduleSet = false;
+  let boxChosen = false, scanWindows = 0;
+  const sections = { schedule: false, programme: false, food: false };
   try {
     boxChosen = (await db.select({ k: schema.systemConfig.key }).from(schema.systemConfig).where(eq(schema.systemConfig.key, homeBoxKey(e.id)))).length > 0;
   } catch { /* ignore */ }
@@ -80,20 +82,19 @@ export async function eventReadiness(e: CalendarEvent): Promise<ReadyStep[]> {
     await ensureScanTables();
     scanWindows = (await db.select({ id: schema.scanSessions.id }).from(schema.scanSessions).where(eq(schema.scanSessions.eventId, e.id))).filter(Boolean).length;
   } catch { /* ignore */ }
-  if (kindOf(e.theme).value === "durga") {
-    try {
-      const s = await getPujoSchedule();
-      const first = easternYmd(e.startsAt), last = easternYmd(e.endsAt);
-      scheduleSet = s.days.some((d) => d.date >= first && d.date <= last);
-    } catch { /* ignore */ }
-  }
+  try {
+    const page = await getEventPage(e.id);
+    sections.schedule = page.schedule.enabled && hasContent.schedule(page.schedule);
+    sections.programme = page.programme.on && hasContent.programme(page.programme);
+    sections.food = page.food.on && hasContent.food(page.food);
+  } catch { /* ignore */ }
   return readySteps({
     kind: kindOf(e.theme).value,
     timeSet: !isTimeUnset(e.startsAt, e.endsAt),
     venue: !!e.venueName,
     passes: e.passes,
     boxChosen,
-    scheduleSet,
+    sections,
     scanWindows,
     published: e.status === "published",
     isCurrent: e.isCurrent,

@@ -8,8 +8,10 @@ import { getAllConfig } from "@/lib/system-config";
 import { getPosterImages, getSlideshowImages, type MediaImage } from "@/lib/media/queries";
 import { listMagazines } from "@/lib/magazines";
 import { getDonationMode, DONATION_COPY } from "@/lib/donation-mode";
-import { getPujoSchedule } from "@/lib/pujo-schedule/server";
-import { publicFlyer, scheduleVisible } from "@/lib/pujo-schedule/model";
+import { getEventPage, getSiteSections } from "@/lib/event-page/server";
+import { shownParts } from "@/lib/event-page/model";
+import { publicFlyer } from "@/lib/pujo-schedule/model";
+import { getCaterer } from "@/lib/caterer";
 import { eventHasEnded, getPostEventMode, getRecap, isPostEvent } from "@/lib/season";
 import { homeBoxCard } from "@/lib/home-box";
 import { getHomeBox } from "@/lib/home-box-server";
@@ -32,7 +34,7 @@ export function shortDates(e: { startsAt: Date; endsAt: Date }, now = new Date()
 }
 
 export async function loadHome() {
-  const [cfg, active, events, slides, posters, magazines, donationMode, postMode, schedule] = await Promise.all([
+  const [cfg, active, events, slides, posters, magazines, donationMode, postMode, sections] = await Promise.all([
     getAllConfig(),
     getActiveEvent(),
     listPublishedEvents(),
@@ -41,7 +43,7 @@ export async function loadHome() {
     listMagazines(),
     getDonationMode(),
     getPostEventMode(),
-    getPujoSchedule(),
+    getSiteSections(),
   ]);
   const now = new Date();
   const str = (k: string) => String(cfg[k] ?? "").trim();
@@ -87,10 +89,27 @@ export async function loadHome() {
     })),
     donation: DONATION_COPY[donationMode],
     membershipCents: Number(cfg.membership_annual_price_cents) || 3500,
-    schedule: scheduleVisible(schedule, now) ? { days: schedule.days, flyer: publicFlyer(schedule) } : null,
+    /** the sections every page has, switched on and off in Admin → Website */
+    sections,
   };
 }
 export type Home = Awaited<ReturnType<typeof loadHome>>;
+
+/**
+ * An event's own Schedule, Programme and Food as its homepage shows them now
+ * (spec/23): each only when switched on and filled in.
+ */
+export async function eventSections(ev: { id: string; startsAt: Date; endsAt: Date } | null | undefined, now = new Date()) {
+  if (!ev) return { schedule: null, programme: null, food: null, flyer: null, caterer: null, eventId: null };
+  const shown = shownParts(await getEventPage(ev.id), eventHasEnded(ev, now), now);
+  return {
+    ...shown,
+    flyer: shown.schedule ? publicFlyer(shown.schedule, ev.id) : null,
+    caterer: shown.food?.caterer ? await getCaterer() : null,
+    eventId: ev.id,
+  };
+}
+export type EventSections = Awaited<ReturnType<typeof eventSections>>;
 
 /** Newest-first events of one kind, upcoming before past. */
 export function eventsOfKind(home: Home, kind: string) {

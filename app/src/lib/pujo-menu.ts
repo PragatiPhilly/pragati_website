@@ -25,16 +25,22 @@ export type Dish = {
   star?: boolean;
   /** flagged "Pujo special" on the event page */
   special?: boolean;
+  /** the picture to show; dishPhoto(slug) when not given */
+  photo?: string;
 };
 
 export type Meal = {
   id: string;
-  dayKey: 'fri' | 'sat' | 'sun';
+  /** "fri", "sat"… the day it falls on */
+  dayKey: string;
   day: string;
   short: string;
   date: string; // YYYY-MM-DD, event-local
-  meal: 'Lunch' | 'Dinner';
+  /** "Lunch", "Dinner", "Bhog"… */
+  meal: string;
   bn: string;
+  /** an evening meal (a moon instead of a sun); Dinner when not given */
+  night?: boolean;
   adults: Dish[];
   kids: Dish[];
 };
@@ -196,6 +202,8 @@ export function starOf(list: Dish[]): Dish {
 }
 
 export const dishPhoto = (slug: string) => `/menu/dishes/${slug}.webp`;
+/** The picture a dish shows. */
+export const dishSrc = (d: { slug: string; photo?: string }) => d.photo ?? dishPhoto(d.slug);
 
 /** Today's date in Philadelphia, as YYYY-MM-DD. */
 export function todayET(now = new Date()): string {

@@ -6,21 +6,26 @@
 import { getConfig, setConfig } from "@/lib/system-config";
 import { blobEnabled, putBlob, delBlobs } from "@/lib/blob";
 import { BUNDLED_FLYER, sanitizeSchedule, type PujoSchedule } from "./model";
+import { partKey, sanitizeEventSchedule, type Schedule } from "@/lib/event-page/model";
 
+/** The old site-wide schedule. Since spec/23 each event keeps its own (event_schedule:<id>). */
 export const CONFIG_KEY = "pujo_schedule";
 
-/** The stored schedule, cleaned. Never throws — on any fault the section just hides. */
-export async function getPujoSchedule(): Promise<PujoSchedule> {
+/**
+ * An event's schedule, cleaned (with its heading). Without an event: the old
+ * site-wide one. Never throws — on any fault the section just hides.
+ */
+export async function getPujoSchedule(eventId?: string | null): Promise<Schedule> {
   try {
-    return sanitizeSchedule(await getConfig<unknown>(CONFIG_KEY));
+    return eventId ? sanitizeEventSchedule(await getConfig<unknown>(partKey("schedule", eventId))) : { ...sanitizeSchedule(await getConfig<unknown>(CONFIG_KEY)), title: "", titleBn: "" };
   } catch (e) {
     console.error("[pujo-schedule] read failed:", e);
-    return sanitizeSchedule(null);
+    return sanitizeEventSchedule(null);
   }
 }
 
-export async function savePujoSchedule(s: PujoSchedule, userId?: string): Promise<void> {
-  await setConfig(CONFIG_KEY, s, userId);
+export async function savePujoSchedule(s: PujoSchedule | Schedule, userId?: string, eventId?: string | null): Promise<void> {
+  await setConfig(eventId ? partKey("schedule", eventId) : CONFIG_KEY, s, userId);
 }
 
 /** "Venue name, address" for calendar entries; null when the event has none. */

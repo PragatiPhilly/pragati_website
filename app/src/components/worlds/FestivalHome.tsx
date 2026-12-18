@@ -7,20 +7,17 @@
 import Link from "next/link";
 import { FESTIVALS } from "@/config/festivals";
 import { kindOf } from "@/config/year";
-import { loadHome, shortDates, type Home, type HomeEvent } from "@/lib/home";
+import { eventSections, loadHome, shortDates, type HomeEvent } from "@/lib/home";
 import { eventHasEnded } from "@/lib/season-model";
 import { isOneDay, timesUnset } from "@/lib/event-dates";
-import { flatten, fmtTime, timeLabel } from "@/lib/pujo-schedule/model";
-import { formatCents } from "@/lib/pricing";
 import { TZ, easternYmd } from "@/lib/tz";
-import PosterPanels from "@/components/site/PosterPanels";
-import PastLineup from "@/components/site/PastLineup";
 import PhotoSlideshow from "@/components/site/PhotoSlideshow";
 import FloatingRegister from "@/components/site/FloatingRegister";
 import ScrollToTop from "@/components/site/ScrollToTop";
 import WorldStage from "./WorldStage";
 import Until from "./Until";
 import { Banner, Boards, EventCards, Fee, Heading, Magazine, Numbers } from "./parts";
+import { FoodBlock, ProgrammeBlock, ScheduleBlock } from "./sections";
 
 const long = (d: Date) => d.toLocaleDateString("en-US", { timeZone: TZ, weekday: "long", month: "long", day: "numeric", year: "numeric" });
 const clock = (d: Date) => d.toLocaleTimeString("en-US", { timeZone: TZ, hour: "numeric", minute: "2-digit" });
@@ -38,6 +35,10 @@ export default async function FestivalHome({ look }: { look: "saraswati" | "bois
   const open = !!fest && fest.passes > 0 && !recap && !eventHasEnded(fest, now) && (!isCurrent || !!home.registerFor);
   const registerHref = fest ? `/register?event=${fest.slug}` : "/register";
   const year = +easternYmd(fest?.startsAt ?? now).slice(0, 4);
+  // The event's own Schedule, Programme and Food, and the switches for the rest (Admin → Website).
+  const own = await eventSections(fest, now);
+  const on = home.sections;
+  const over = !!fest && eventHasEnded(fest, now);
 
   const cta = open ? (
     <Link className="wd-btn a" href={registerHref} data-register-cta>{c.register}</Link>
@@ -58,7 +59,7 @@ export default async function FestivalHome({ look }: { look: "saraswati" | "bois
             <p className="wd-lead">{c.lead}</p>
             <div className="wd-acts">
               {cta}
-              <a className="wd-btn b" href="#day">See the day</a>
+              {own.schedule ? <a className="wd-btn b" href="#day">See the day</a> : own.food ? <a className="wd-btn b" href="#menu">See the menu</a> : null}
             </div>
           </div>
           <div className="wd-glass wd-when">
@@ -74,6 +75,11 @@ export default async function FestivalHome({ look }: { look: "saraswati" | "bois
         <Banner home={home} />
       </section>
 
+      {own.schedule && <ScheduleBlock s={own.schedule} kind={look} flyer={own.flyer} eventId={own.eventId!} />}
+      {own.programme && <ProgrammeBlock p={own.programme} kind={look} home={home} slug={fest!.slug} isCurrent={isCurrent} over={over} />}
+      {own.food && <FoodBlock f={own.food} kind={look} caterer={own.caterer} ticketsHref={open && fest ? `/events/${fest.slug}#tickets` : null} />}
+
+      {on.about && (
       <section id="about" data-stop="about" className="wd-sec">
         <div className="wd-wrap">
           <div className="wd-glass wd-pane wd-r">
@@ -87,58 +93,7 @@ export default async function FestivalHome({ look }: { look: "saraswati" | "bois
           </div>
         </div>
       </section>
-
-      <section id="day" data-stop="day" className="wd-sec wd-c">
-        <div className="wd-wrap">
-          <Heading bn={c.dayBn}>{c.day}</Heading>
-          <Day home={home} rites={c.rites} />
-        </div>
-      </section>
-
-      <section id="lineup" data-stop="stage" className="wd-sec">
-        <div className="wd-wrap">
-          <Heading bn={c.stageBn}>{c.stage}</Heading>
-          {home.posters.length > 0 && isCurrent ? (
-            recap ? <PastLineup acts={home.posters.slice(0, 4).map((photo) => ({ photo }))} /> : (
-              <>
-                <PosterPanels photos={home.posters} />
-                <Passes home={home} slug={fest!.slug} />
-              </>
-            )
-          ) : (
-            <>
-              <div className="wd-tiles">
-                {c.stageTiles.map((t) => (
-                  <div className="wd-glass" key={t.bn}>
-                    <p className="wd-bn" lang="bn">{t.bn}</p>
-                    <p>{t.en}</p>
-                  </div>
-                ))}
-              </div>
-              {!recap && <div className="wd-acts"><Link className="wd-btn b" href="/contact">Ask to perform</Link></div>}
-            </>
-          )}
-        </div>
-      </section>
-
-      <section id="menu" data-stop="feast" className="wd-sec wd-c">
-        <div className="wd-wrap">
-          <div className="wd-glass wd-pane">
-            <Heading bn={c.feastBn}>{c.feast}</Heading>
-            <p className="wd-lead">{c.feastText}</p>
-            <ul className="wd-bowls">
-              {c.dishes.map((d, i) => (
-                <li key={d.img} style={{ "--i": i } as React.CSSProperties}>
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <span><img src={`/menu/dishes/${d.img}.webp`} alt="" loading="lazy" /></span>
-                  {d.name}
-                </li>
-              ))}
-            </ul>
-            <p className="wd-fine">Photos from Unsplash show what each dish looks like; our kitchen’s plates will differ.</p>
-          </div>
-        </div>
-      </section>
+      )}
 
       <section id="come" data-stop="come" className="wd-sec">
         <div className="wd-wrap">
@@ -167,50 +122,71 @@ export default async function FestivalHome({ look }: { look: "saraswati" | "bois
         </div>
       </section>
 
+      {on.events && (
       <section id="events" data-stop="events" className="wd-sec">
         <div className="wd-wrap">
           <div className="wd-head">
-            <Heading bn="সারা বছরের উৎসব">Festivals, food and music, together</Heading>
-            <Link className="wd-btn b" href="/events">Full calendar</Link>
+            <Heading bn="সারা বছরের উৎসব">This year’s calendar</Heading>
+            <Link className="wd-btn b" href="/events">All events</Link>
           </div>
           <EventCards home={home} />
         </div>
       </section>
+      )}
 
+      {on.people && (
       <section id="people" data-stop="people" className="wd-sec">
         <div className="wd-wrap">
           <Heading bn="নেতৃত্ব">The people who make it happen</Heading>
           <Boards />
+        </div>
+      </section>
+      )}
+
+      {on.magazine && (
+      <section id="magazine" data-stop="people" className="wd-sec">
+        <div className="wd-wrap">
           <div className="wd-glass wd-pane wd-magpane">
             {home.slides.length > 0 && <div className="wd-slides"><PhotoSlideshow photos={home.slides} /></div>}
             <Magazine home={home} />
           </div>
         </div>
       </section>
+      )}
 
+      {on.verse && (
       <section id="verse" data-stop="mantra" className="wd-sec wd-c wd-verse">
         <div className="wd-wrap">
           <p className="wd-bn" lang="bn">{c.verseBn.map((l) => <span key={l}>{l}</span>)}</p>
           <p className="wd-tr">{c.verse}</p>
         </div>
       </section>
+      )}
 
+      {(on.membership || on.donate) && (
       <section id="join" data-stop="join" className="wd-sec">
         <div className="wd-wrap wd-join">
-          <div className="wd-glass wd-pane">
-            <Heading bn={c.joinBn}>{c.join}</Heading>
-            <p className="wd-lead">{c.joinText}</p>
-          </div>
-          <div className="wd-glass wd-pane wd-fee"><Fee home={home} /></div>
-          <div className="wd-glass wd-give">
-            <div>
-              <h3>{c.give}</h3>
-              <p>{home.donation.homeIntro}</p>
+          {on.membership && (
+            <>
+              <div className="wd-glass wd-pane">
+                <Heading bn={c.joinBn}>{c.join}</Heading>
+                <p className="wd-lead">{c.joinText}</p>
+              </div>
+              <div className="wd-glass wd-pane wd-fee"><Fee home={home} /></div>
+            </>
+          )}
+          {on.donate && (
+            <div className="wd-glass wd-give">
+              <div>
+                <h3>{c.give}</h3>
+                <p>{home.donation.homeIntro}</p>
+              </div>
+              <Link className="wd-btn b" href="/donate">{home.donation.homeCta}</Link>
             </div>
-            <Link className="wd-btn b" href="/donate">{home.donation.homeCta}</Link>
-          </div>
+          )}
         </div>
       </section>
+      )}
     </div>
   );
 }
@@ -242,71 +218,5 @@ function When({ fest, now }: { fest: HomeEvent | null; now: Date }) {
       <h3>Date to come</h3>
       <p>Pragati’s date and venue will be announced here.</p>
     </>
-  );
-}
-
-/** The committee's schedule when it has been saved; until then, how the day usually runs. */
-function Day({ home, rites }: { home: Home; rites: { bn: string; en: string }[] }) {
-  const s = home.schedule;
-  const one = s?.days.length === 1 && s.days[0].rites.length <= 8 ? s.days[0] : null;
-  const beads = one ? one.rites.map((r) => ({ bn: r.bn ?? "", en: r.name, time: fmtTime(r.t) })) : s ? null : rites.map((r) => ({ ...r, time: "" }));
-  return (
-    <>
-      {beads ? (
-        <ol className="wd-arc" style={{ "--n": beads.length } as React.CSSProperties}>
-          {beads.map((b, i) => {
-            const x = beads.length === 1 ? 50 : 8 + (i / (beads.length - 1)) * 84;
-            return (
-              <li key={i} className="wd-glass" style={{ "--x": `${x}%`, "--y": `${(84 - 70 * Math.sin((Math.PI * x) / 100)).toFixed(1)}%` } as React.CSSProperties}>
-                {b.time && <time>{b.time}</time>}
-                {b.bn && <span className="wd-bn" lang="bn">{b.bn}</span>}
-                <small>{b.en}</small>
-              </li>
-            );
-          })}
-        </ol>
-      ) : (
-        <div className="wd-days">
-          {s!.days.map((d) => (
-            <div key={d.date} className="wd-glass wd-pane">
-              <h3>{d.en || d.date}{d.bn && <span className="wd-bn" lang="bn">{d.bn}</span>}</h3>
-              <ol>
-                {d.rites.map((r, i) => (
-                  <li key={i}>
-                    <time>{timeLabel(r)}</time>
-                    <span>{r.name}{r.bn && <span className="wd-bn" lang="bn">{r.bn}</span>}{r.note && <small>{r.note}</small>}</span>
-                  </li>
-                ))}
-              </ol>
-            </div>
-          ))}
-        </div>
-      )}
-      {s ? (
-        <div className="wd-acts wd-mid">
-          <a className="wd-btn b" href={`/api/pujo-schedule/calendar?ids=${flatten(s.days).slice(0, 20).map((r) => r.id).join(",")}`}>Add to my calendar</a>
-          {s.flyer?.download && <a className="wd-btn b" href={s.flyer.download} download={s.flyer.fileName}>Download the flyer</a>}
-        </div>
-      ) : (
-        <p className="wd-fine">How the day usually runs. Timings will be posted here closer to the date.</p>
-      )}
-    </>
-  );
-}
-
-function Passes({ home, slug }: { home: Home; slug: string }) {
-  if (!home.passes.length) return null;
-  return (
-    <div className="wd-acts wd-mid">
-      {home.passes.map((p) => {
-        const day = Array.isArray(p.dayKeys) ? (p.dayKeys as string[])[0] : "";
-        const price = p.priceNonmemberCents >= 0 ? p.priceNonmemberCents : p.priceMemberCents;
-        return p.onlineClosedAt ? (
-          <span key={p.id} className="wd-btn b" aria-disabled="true">{p.name}: tickets at the venue</span>
-        ) : (
-          <Link key={p.id} className="wd-btn a" href={`/register?event=${slug}&concert=${day ?? ""}`}>{p.name}, {formatCents(price)}</Link>
-        );
-      })}
-    </div>
   );
 }

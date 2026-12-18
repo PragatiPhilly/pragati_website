@@ -1,7 +1,8 @@
 'use client';
 
 /**
- * Admin → Pujo schedule editor. Everything in plain words: a volunteer should be
+ * An event's schedule editor (Admin → Website → the event → Schedule, spec/23).
+ * Everything in plain words: a volunteer should be
  * able to change a time from their phone at the venue without being shown how.
  *
  * - Switches and timings are saved together with the Save button.
@@ -53,6 +54,8 @@ function strip(f: Form): ScheduleInput {
     hideAfter: f.hideAfter,
     showFlyer: f.showFlyer,
     allowDownload: f.allowDownload,
+    title: (f.title ?? '').trim(),
+    titleBn: (f.titleBn ?? '').trim(),
     days: f.days.map((d) => ({
       date: d.date,
       en: d.en.trim(),
@@ -112,16 +115,32 @@ function Switch({ on, onChange, label, hint }: { on: boolean; onChange: (v: bool
   );
 }
 
+export type StartFrom = { label: string; days: DayInput[] };
+
 export default function ScheduleEditor({
   initial,
   flyer: flyer0,
   storageMissing,
   nowISO,
+  eventId,
+  eventName,
+  durga,
+  heading,
+  starts,
 }: {
   initial: ScheduleInput;
   flyer: AdminFlyer | null;
   storageMissing: boolean;
   nowISO: string;
+  /** the event this schedule belongs to (spec/23) */
+  eventId: string;
+  eventName: string;
+  /** Durga Pujo's own words (Bodhon, Shubho Bijoya) */
+  durga: boolean;
+  /** the look's own heading, shown when none is typed */
+  heading: { bn: string; en: string };
+  /** ways to fill an empty schedule: the usual day, or another event's */
+  starts: StartFrom[];
 }) {
   const router = useRouter();
   const today = etParts(new Date(nowISO)).date;
@@ -216,7 +235,7 @@ export default function ScheduleEditor({
           .sort((a, b) => a.date.localeCompare(b.date))
           .map((d) => ({ ...d, rites: [...d.rites].sort((a, b) => (HHMM.test(a.t) && HHMM.test(b.t) ? toMin(a.t) - toMin(b.t) : 0)) })),
       };
-      const res = await savePujoScheduleAction(strip(sorted));
+      const res = await savePujoScheduleAction(eventId, strip(sorted));
       if (!res.ok) {
         setErrors(res.errors);
         return;
@@ -236,11 +255,11 @@ export default function ScheduleEditor({
     const rites = flatten(s.days);
     const at = etParts(now);
     const st = statusAt(rites, s.days, at);
-    if (st.phase === 'before') return { live: true, text: `“Pujo begins ${st.daysTo === 1 ? 'tomorrow' : `in ${st.daysTo} days`}”` };
-    if (st.phase === 'after') return { live: true, text: '“Shubho Bijoya · Ashche bochor abar hobe”' };
+    if (st.phase === 'before') return { live: true, text: `“${durga ? 'Pujo begins' : 'It begins'} ${st.daysTo === 1 ? 'tomorrow' : `in ${st.daysTo} days`}”` };
+    if (st.phase === 'after') return { live: true, text: durga ? '“Shubho Bijoya · Ashche bochor abar hobe”' : '“Thank you · Ashche bochor abar hobe”' };
     if (st.now >= 0) {
       const tail = st.next >= 0 ? `, then ${rites[st.next].name} (${nextWhen(st, rites, at)})` : '';
-      return { live: true, text: `“Now at the mandap: ${rites[st.now].name}”${tail}` };
+      return { live: true, text: `“Now: ${rites[st.now].name}”${tail}` };
     }
     return { live: true, text: `“Up next: ${rites[st.next].name} · ${nextWhen(st, rites, at)}”` };
   }, [form, now]);
@@ -253,6 +272,7 @@ export default function ScheduleEditor({
       const f = await shrink(file);
       const body = new FormData();
       body.set('file', f);
+      body.set('event', eventId);
       const res = await fetch('/api/admin/pujo-schedule/flyer', { method: 'POST', body });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(json.error || 'Upload failed.');
@@ -270,7 +290,7 @@ export default function ScheduleEditor({
     setFlyerErr('');
     setFlyerBusy('Removing…');
     try {
-      const res = await fetch('/api/admin/pujo-schedule/flyer', { method: 'DELETE' });
+      const res = await fetch(`/api/admin/pujo-schedule/flyer?event=${eventId}`, { method: 'DELETE' });
       if (!res.ok) throw new Error('Could not remove it — try again.');
       setFlyer(null);
       router.refresh();
@@ -308,22 +328,17 @@ export default function ScheduleEditor({
   };
 
   const pasteTarget = pastePending ? form.days.find((d) => d.key === pastePending.dayKey) : null;
+  const startFrom = (from: StartFrom) => {
+    setSaved('');
+    setForm((f) => ({ ...f, days: toForm({ ...strip(f), days: from.days }).days }));
+    setPasteMsg('');
+  };
 
   return (
     <div className="psa">
-      <div className="psa-top">
-        <div>
-          <h1 className="psa-h1">
-            Pujo schedule <span lang="bn">পুজোর নির্ঘণ্ট</span>
-          </h1>
-          <p className="psa-lede">
-            The “Pujo, hour by hour” terracotta wall on the homepage. Change a time here and the website changes with it — nothing goes live until you press Save.
-          </p>
-        </div>
-        <a className="btn-secondary !py-2.5 !px-5 text-sm" href="/#schedule" target="_blank" rel="noopener">
-          Preview homepage ↗
-        </a>
-      </div>
+      <p className="psa-lede" style={{ marginTop: 0 }}>
+        {eventName}, hour by hour. Change a time here and the homepage changes with it: nothing goes live until you press Save.
+      </p>
 
       <div className="psa-cols">
         <section className="festive-card psa-card" aria-labelledby="psa-days">
@@ -332,6 +347,20 @@ export default function ScheduleEditor({
             <span className="psa-hint">Philadelphia time · rows are put in time order when you save</span>
           </div>
 
+          {form.days.length === 0 && (
+            <div className="psa-start">
+              <p>
+                <b>Nothing here yet.</b> Start with a day and add each thing that happens, or begin from one of these and change the times:
+              </p>
+              <div className="psa-flyeracts">
+                {starts.map((st) => (
+                  <button key={st.label} type="button" className="btn-secondary !py-1.5 !px-4 text-sm" onClick={() => startFrom(st)}>
+                    {st.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
           {form.days.map((d) => {
             const sorted = [...d.rites].filter((r) => HHMM.test(r.t)).sort((a, b) => toMin(a.t) - toMin(b.t));
             const range = sorted.length ? `${fmtTime(sorted[0].t)}${sorted.length > 1 ? ` – ${fmtTime(sorted[sorted.length - 1].t)}` : ''}` : '';
@@ -345,7 +374,7 @@ export default function ScheduleEditor({
                       {d.bn && <span lang="bn"> {d.bn}</span>}
                     </span>
                     <span className="psa-hint">
-                      {d.rites.length} ritual{d.rites.length === 1 ? '' : 's'}
+                      {d.rites.length} {d.rites.length === 1 ? 'row' : 'rows'}
                       {range && ` · ${range}`}
                     </span>
                     <button type="button" className="btn-secondary !py-1.5 !px-4 text-sm" onClick={() => patchDay(d.key, { open: true })}>
@@ -369,7 +398,7 @@ export default function ScheduleEditor({
                       </div>
                       <label className="psa-field">
                         <span>Day name (English)</span>
-                        <input className="input" value={d.en} maxLength={60} placeholder="Maha Saptami & Maha Ashtami" onChange={(e) => patchDay(d.key, { en: e.target.value })} />
+                        <input className="input" value={d.en} maxLength={60} placeholder={durga ? 'Maha Saptami & Maha Ashtami' : eventName} onChange={(e) => patchDay(d.key, { en: e.target.value })} />
                       </label>
                       <label className="psa-field">
                         <span>Day name (Bengali)</span>
@@ -408,12 +437,12 @@ export default function ScheduleEditor({
                           </svg>
                         </button>
                         <label className="psa-field psa-name">
-                          <span>Ritual</span>
-                          <input className="input" value={r.name} maxLength={80} placeholder="Maha Ashtami Pushpanjali" onChange={(e) => patchRite(d.key, r.key, { name: e.target.value })} />
+                          <span>What happens</span>
+                          <input className="input" value={r.name} maxLength={80} placeholder={durga ? 'Maha Ashtami Pushpanjali' : 'Pushpanjali, lunch, the final…'} onChange={(e) => patchRite(d.key, r.key, { name: e.target.value })} />
                         </label>
                         <label className="psa-field psa-bn">
                           <span>In Bengali</span>
-                          <input className="input" lang="bn" value={r.bn} maxLength={80} placeholder="মহাষ্টমী পুষ্পাঞ্জলি" onChange={(e) => patchRite(d.key, r.key, { bn: e.target.value })} />
+                          <input className="input" lang="bn" value={r.bn} maxLength={80} placeholder={durga ? 'মহাষ্টমী পুষ্পাঞ্জলি' : 'পুষ্পাঞ্জলি'} onChange={(e) => patchRite(d.key, r.key, { bn: e.target.value })} />
                         </label>
                         <label className="psa-field psa-note">
                           <span>
@@ -424,7 +453,7 @@ export default function ScheduleEditor({
                       </div>
                     ))}
                     <button type="button" className="psa-add" onClick={() => addRite(d.key)}>
-                      + Add a ritual to {dayLabel(d.date)}
+                      + Add a row to {dayLabel(d.date)}
                     </button>
                   </>
                 )}
@@ -439,12 +468,21 @@ export default function ScheduleEditor({
         <div className="psa-side">
           <section className="festive-card psa-card" aria-labelledby="psa-home">
             <h2 id="psa-home">On the homepage</h2>
-            <Switch on={form.enabled} onChange={(v) => patch({ enabled: v })} label="Show the Pujo schedule" />
+            <Switch on={form.enabled} onChange={(v) => patch({ enabled: v })} label="Show the schedule on the homepage" hint="Also on the event's own page" />
+            <label className="psa-field">
+              <span>Heading</span>
+              <input className="input" value={form.title ?? ''} maxLength={80} placeholder={heading.en} onChange={(e) => patch({ title: e.target.value })} />
+            </label>
+            <label className="psa-field">
+              <span>Heading in Bengali</span>
+              <input className="input" lang="bn" value={form.titleBn ?? ''} maxLength={80} placeholder={heading.bn} onChange={(e) => patch({ titleBn: e.target.value })} />
+            </label>
+            <p className="psa-hint">Leave the headings empty to use the look’s own words, shown faintly in the boxes.</p>
             <label className="psa-field">
               <span>Take it down automatically after</span>
               <input className="input" type="date" value={form.hideAfter} onChange={(e) => patch({ hideAfter: e.target.value })} />
             </label>
-            <p className="psa-hint">After the last ritual it says “Shubho Bijoya · Ashche bochor abar hobe” until this date, then disappears on its own. Leave blank to keep it up.</p>
+            <p className="psa-hint">After the last row it says “{durga ? 'Shubho Bijoya' : 'Thank you'} · Ashche bochor abar hobe” until this date, then disappears on its own. Leave blank to keep it up until the next event takes over.</p>
             <Switch on={form.showFlyer} onChange={(v) => patch({ showFlyer: v })} label="“See the full flyer” button" />
             <Switch on={form.allowDownload} onChange={(v) => patch({ allowDownload: v })} label="Let visitors download the flyer" />
             <div className={`psa-live${preview.live ? '' : ' is-off'}`}>
@@ -464,7 +502,7 @@ export default function ScheduleEditor({
               <div className="psa-flyer">
                 <a href={flyer.src} target="_blank" rel="noopener">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={flyer.src} alt="The current Pujo flyer" width={flyer.width} height={flyer.height} />
+                  <img src={flyer.src} alt="The current flyer" width={flyer.width} height={flyer.height} />
                 </a>
                 <div>
                   <div className="psa-file">{flyer.name}</div>
@@ -505,7 +543,7 @@ export default function ScheduleEditor({
 
           <section className="festive-card psa-card" aria-labelledby="psa-paste">
             <h2 id="psa-paste">Paste from the flyer</h2>
-            <p className="psa-hint">One ritual per line, time first. Fills that day’s rows — you can still edit them before saving.</p>
+            <p className="psa-hint">One line each, time first. Fills that day’s rows; you can still edit them before saving.</p>
             <label className="psa-field">
               <span>Lines</span>
               <textarea

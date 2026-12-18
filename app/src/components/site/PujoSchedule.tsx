@@ -41,6 +41,12 @@ type Props = {
   nowISO: string;
   venue: string | null;
   pageUrl: string;
+  /** the event this schedule belongs to (spec/23): its calendar links and words */
+  eventId?: string;
+  eventName?: string;
+  heading?: { bn: string; en: string };
+  /** Durga Pujo's own words (Bodhon, Shubho Bijoya); other events get plain ones */
+  durga?: boolean;
 };
 
 type Sheet = { ids: string[]; detail: number | null };
@@ -129,7 +135,7 @@ function useModalLock(open: boolean, onClose: () => void) {
   }, [open, onClose]);
 }
 
-function Wall({ days, flyer, nowISO, venue, pageUrl }: Props) {
+function Wall({ days, flyer, nowISO, venue, pageUrl, eventId, eventName, heading, durga = true }: Props) {
   const rites = useMemo(() => flatten(days), [days]);
   const [now, setNow] = useState(() => new Date(nowISO));
   const at = etParts(now);
@@ -351,8 +357,8 @@ function Wall({ days, flyer, nowISO, venue, pageUrl }: Props) {
     const r = rites[0];
     const p = dayParts(r.date);
     colA = {
-      kBn: 'বোধন',
-      kEn: st.daysTo === 1 ? 'Pujo begins tomorrow' : `Pujo begins in ${st.daysTo} days`,
+      kBn: durga ? 'বোধন' : 'শুরু',
+      kEn: st.daysTo === 1 ? `${durga ? 'Pujo' : 'It'} begins tomorrow` : `${durga ? 'Pujo' : 'It'} begins in ${st.daysTo} days`,
       title: r.name,
       bn: r.bn,
       sub: `${p.dow} ${p.dd} ${p.mon} · ${timeLabel(r)}`,
@@ -367,7 +373,9 @@ function Wall({ days, flyer, nowISO, venue, pageUrl }: Props) {
       remindIds = upcomingAnjali.map((x) => x.id);
     } else remindIds = [r.id];
   } else if (st.phase === 'after') {
-    colA = { kBn: 'শুভ বিজয়া', kEn: 'Shubho Bijoya', title: 'Ashche bochor abar hobe', bn: 'আসছে বছর আবার হবে', sub: 'This year’s Pujo is over. See you at the next one.' };
+    colA = durga
+      ? { kBn: 'শুভ বিজয়া', kEn: 'Shubho Bijoya', title: 'Ashche bochor abar hobe', bn: 'আসছে বছর আবার হবে', sub: 'This year’s Pujo is over. See you at the next one.' }
+      : { kBn: 'ধন্যবাদ', kEn: 'Thank you', title: 'Ashche bochor abar hobe', bn: 'আসছে বছর আবার হবে', sub: `${eventName ?? 'It'} is over. See you at the next one.` };
   } else if (st.now >= 0) {
     const r = rites[st.now];
     colA = { kBn: 'এখন মণ্ডপে', kEn: 'Now at the mandap', title: r.name, bn: r.bn, sub: r.end ? `Until ${fmtTime(r.end)}` : `Began at ${fmtTime(r.t)}` };
@@ -428,12 +436,18 @@ function Wall({ days, flyer, nowISO, venue, pageUrl }: Props) {
         <header className="pnw-head">
           <div className="pnw-eyebrow">
             <span className="bar" />
-            <span className="bn">পুজোর নির্ঘণ্ট</span>
-            <span>· Durga Puja {days[0]?.date.slice(0, 4)}</span>
+            <span className="bn">{heading?.bn ?? 'পুজোর নির্ঘণ্ট'}</span>
+            <span>· {eventName ?? `Durga Puja ${days[0]?.date.slice(0, 4)}`}</span>
             <span className="bar" />
           </div>
           <h2 id="pnw-title" className="pnw-h">
-            The Pujo, <em>hour by hour</em>
+            {!heading || heading.en === 'Pujo, hour by hour' ? (
+              <>
+                The Pujo, <em>hour by hour</em>
+              </>
+            ) : (
+              heading.en
+            )}
           </h2>
         </header>
 
@@ -638,6 +652,7 @@ function Wall({ days, flyer, nowISO, venue, pageUrl }: Props) {
           inApp={inApp}
           venue={venue}
           pageUrl={pageUrl}
+          eventId={eventId}
           canRemind={!detail || !(st.past[sheet.detail ?? -1] || sheet.detail === st.now)}
           onDone={markReminded}
           onClose={closeSheet}
@@ -657,6 +672,7 @@ function RemindSheet({
   inApp,
   venue,
   pageUrl,
+  eventId,
   canRemind,
   onDone,
   onClose,
@@ -667,6 +683,7 @@ function RemindSheet({
   inApp: boolean;
   venue: string | null;
   pageUrl: string;
+  eventId?: string;
   canRemind: boolean;
   onDone: (ids: string[], msg: string, close?: boolean) => void;
   onClose: () => void;
@@ -679,7 +696,7 @@ function RemindSheet({
   }, []);
 
   const ids = rites.map((r) => r.id);
-  const ics = `/api/pujo-schedule/calendar?ids=${ids.join(',')}`;
+  const ics = `/api/pujo-schedule/calendar?ids=${ids.join(',')}${eventId ? `&e=${eventId}` : ''}`;
   const many = rites.length > 1;
   const details = (r: FlatRite) => [r.note, `All timings: ${pageUrl}`].filter(Boolean).join('\n\n');
   const head = detail ?? rites[0];

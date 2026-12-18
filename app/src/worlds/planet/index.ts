@@ -44,7 +44,7 @@ const SKY: [number, string, string][] = [
  * planet was drawn with; with fewer, the stops after the plots close up so the
  * "Sew your name in" stop still lands on the hoop.
  */
-function planStops(picks: number[]): { DESK: Stops; PHONE: Stops } {
+function planStops(picks: number[], feature = -1): { DESK: Stops; PHONE: Stops } {
   const N = picks.length;
   // The hoop is plot N−1; join must come to rest on it (≡ N−1 round the planet).
   // Pick the turn nearest where it sat with nine scenes, and spread the stops
@@ -58,12 +58,21 @@ function planStops(picks: number[]): { DESK: Stops; PHONE: Stops } {
     const [seam, lo, hi] = SKY[p];
     DESK[`plot-${r}`] = near(r, r % 2 ? -0.4 : 0.4, seam, lo, hi);
   });
+  // The event's own Schedule, Programme and Food (spec/23) sit over its plot,
+  // a little further out so the words have room.
+  const f = feature >= 0 && feature < N ? feature : 0;
+  const [fs, flo, fhi] = SKY[picks[f]];
   Object.assign(DESK, {
-    next: stop(N + 0.6, 30, 10.5, 5.2, 0.5, -0.1, 0.1, 1.6, "#fff3dd", "#f6d9ae"),
+    day: stop(f, 15, R + 3.4, R + 1.9, 0, -0.42, 0, fs, flo, fhi),
+    stage: stop(f + 0.12, 17, R + 3.8, R + 2, 0, -0.44, 0, fs, flo, fhi),
+    feast: stop(f - 0.12, 15, R + 3.4, R + 1.9, 0, -0.42, 0, fs, flo, fhi),
+    // The rest of the page in the uniform order: about, the calendar, people…
+    about: stop(N + 0.6, 21, 1.5, 0.4, 0.56, 0, 0, 1.6, "#d9efe6", "#a8d8d6"),
+    next: stop(N + 2, 30, 10.5, 5.2, 0.5, -0.1, 0.1, 1.6, "#fff3dd", "#f6d9ae"),
     past: stop(past, 30, 10.5, 5.2, -0.5, -0.1, 0.1, -1.6, "#ffe7b4", "#f9a877"),
-    about: stop(at(1.5), 21, 1.5, 0.4, 0.56, 0, 0, 1.6, "#d9efe6", "#a8d8d6"),
-    people: stop(at(3), 27, R + 7.5, R + 5.6, 0, -0.42, 0, 1.6, "#ffe6d2", "#ffcfa6"),
-    magazine: stop(at(3.8), 22, R + 3, R + 1.5, 0.45, -0.2, 0, 1.6, "#fff0d6", "#f3d6a2"),
+    people: stop(at(1.5), 27, R + 7.5, R + 5.6, 0, -0.42, 0, 1.6, "#ffe6d2", "#ffcfa6"),
+    magazine: stop(at(2.6), 22, R + 3, R + 1.5, 0.45, -0.2, 0, 1.6, "#fff0d6", "#f3d6a2"),
+    mantra: stop(at(3.3), 40, 3.2, 0.4, 0, -0.1, 0, -1.6, "#e2d5fa", "#b9c4f0"),
     join: stop(join, 11.4, R + 2.8, R + 2.15, 0.42, 0, 0, 1.6, "#fff6e6", "#ffd9a0"),
     give: stop(join + 6, 26, R + 4, R + 1.4, 0, -0.34, 0, -1.6, "#e2d5fa", "#b9c4f0"),
     foot: stop(join + 10, 62, 4, 0.5, 0, -0.27, 0, -1.6, "#e2d5fa", "#b9c4f0"),
@@ -73,6 +82,7 @@ function planStops(picks: number[]): { DESK: Stops; PHONE: Stops } {
     Object.entries(DESK).map(([key, v]) => {
       if (key === "hero") return [key, tall(v, 84, 0, 0.36)];
       if (key.startsWith("plot")) return [key, tall(v, 23, 0, 0.14, R + 0.9)];
+      if (key === "day" || key === "stage" || key === "feast") return [key, tall(v, 30, 0, 0.42, R + 1.2)];
       if (key === "join") return [key, tall(v, 25, 0, 0.5)];
       if (key === "foot") return [key, tall(v, 92, 0, 0.05)];
       if (key === "people") return [key, tall(v, 34, 0, -0.5)];
@@ -89,7 +99,8 @@ export function mountPlanet(canvas: HTMLCanvasElement, root: HTMLElement, engine
   // The scenes on this planet: one per kind of event on the calendar, then the hoop.
   const picks = pickScenes(root.querySelector<HTMLElement>("[data-plots]")?.dataset.plots);
   const N = picks.length, STEP = TAU / N;
-  const { DESK, PHONE } = planStops(picks);
+  const host = root.querySelector<HTMLElement>("[data-plots]");
+  const { DESK, PHONE } = planStops(picks, Number(host?.dataset.feature ?? -1));
   const ourFace = (o: Pen) => drawFace(o, picks);
   const ctx = canvas.getContext("webgl2", { antialias: true, alpha: false, powerPreference: "high-performance" });
   if (!ctx) throw new Error("webgl2 unavailable");

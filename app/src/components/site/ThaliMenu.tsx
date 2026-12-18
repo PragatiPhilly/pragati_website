@@ -24,9 +24,8 @@ import {
   useTransform,
   type Variants,
 } from 'framer-motion';
-import { PUJO_MENU, dishPhoto, plateFor, starOf, type Dish } from '@/lib/pujo-menu';
+import { dishSrc, plateFor, starOf, type Dish, type Meal } from '@/lib/pujo-menu';
 
-const MEALS = PUJO_MENU.meals;
 const AUTOPLAY_MS = 6500;
 const SPRING = { type: 'spring' as const, stiffness: 240, damping: 20, mass: 0.9 };
 
@@ -146,7 +145,13 @@ function Seg<T extends string>({
   );
 }
 
-export default function ThaliMenu({ ticketsHref }: { ticketsHref: string }) {
+/**
+ * The meals come from the event's Food (Admin → Website, spec/23). The plate and
+ * children's switches show only when the menu has something for them.
+ */
+export default function ThaliMenu({ meals: MEALS, poster: posterSrc, label = 'Menu', ticketsHref }: { meals: Meal[]; poster?: string | null; label?: string; ticketsHref: string | null }) {
+  const hasVeg = MEALS.some((m) => [...m.adults, ...m.kids].some((d) => d.plate !== 'both'));
+  const hasKids = MEALS.some((m) => m.kids.length > 0);
   const reduce = !!useReducedMotion();
   const [cur, setCur] = useState(0);
   const [veg, setVeg] = useState(false);
@@ -191,7 +196,7 @@ export default function ThaliMenu({ ticketsHref }: { ticketsHref: string }) {
     const next = MEALS[(cur + 1) % MEALS.length];
     for (const x of plateFor(next, veg, kids)) {
       const im = new Image();
-      im.src = dishPhoto(x.slug);
+      im.src = dishSrc(x);
     }
   }, [cur, veg, kids]);
 
@@ -228,7 +233,7 @@ export default function ThaliMenu({ ticketsHref }: { ticketsHref: string }) {
     r.querySelectorAll('.is-hot').forEach((el) => el.classList.remove('is-hot'));
     if (slug) r.querySelectorAll(`[data-slug="${slug}"]`).forEach((el) => el.classList.add('is-hot'));
   };
-  const heading = `${meal.day} · ${meal.meal}${kids ? ' · Kids' : ''}`;
+  const heading = [meal.day, meal.meal, kids ? 'Kids' : ''].filter(Boolean).join(' · ');
 
   const renderBowl = (x: Dish, i: number, at: [number, number], isStar: boolean) => (
     // labels go above bowls in the top half so they never slide under the centre dish
@@ -260,7 +265,7 @@ export default function ThaliMenu({ ticketsHref }: { ticketsHref: string }) {
         <span className="thali-bowl__rim" />
         <span className="thali-bowl__food">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={dishPhoto(x.slug)} alt="" draggable={false} style={{ animationDelay: `-${(x.slug.length * 7) % 60}s` }} />
+          <img src={dishSrc(x)} alt="" draggable={false} style={{ animationDelay: `-${(x.slug.length * 7) % 60}s` }} />
         </span>
       </span>
       <span className="thali-bowl__tag">{x.name.replace(' (boneless)', '')}</span>
@@ -278,7 +283,7 @@ export default function ThaliMenu({ ticketsHref }: { ticketsHref: string }) {
     <div
       ref={root}
       className={`thali${inView ? '' : ' is-idle'}`}
-      aria-label="Durga Pujo menu"
+      aria-label={label}
       onPointerEnter={(e) => e.pointerType === 'mouse' && setPointing(true)}
       onPointerLeave={(e) => e.pointerType === 'mouse' && setPointing(false)}
     >
@@ -286,7 +291,7 @@ export default function ThaliMenu({ ticketsHref }: { ticketsHref: string }) {
       <div className="thali-rail" role="tablist" aria-label="Meals">
         {MEALS.map((m, i) => {
           const on = i === cur;
-          const night = m.meal === 'Dinner';
+          const night = m.night ?? m.meal === 'Dinner';
           return (
             <button key={m.id} type="button" role="tab" aria-selected={on} className="thali-stop" onClick={() => pickMeal(i)}>
               <span className={`thali-orb${night ? ' night' : ''}`}>
@@ -306,7 +311,7 @@ export default function ThaliMenu({ ticketsHref }: { ticketsHref: string }) {
               </span>
               <span className="thali-stop__txt">
                 <span className="t1">
-                  {m.short} · {m.meal}
+                  {[m.short, m.meal].filter(Boolean).join(' · ')}
                 </span>
                 <span className="t2">{m.day}</span>
               </span>
@@ -381,6 +386,7 @@ export default function ThaliMenu({ ticketsHref }: { ticketsHref: string }) {
         </AnimatePresence>
 
         <div className="thali-controls">
+          {hasVeg && (
           <Seg
             label="Plate"
             group="plate"
@@ -391,6 +397,8 @@ export default function ThaliMenu({ ticketsHref }: { ticketsHref: string }) {
               { v: 'veg', text: <><FoodMark plate="veg" /> Veg</> },
             ]}
           />
+          )}
+          {hasKids && (
           <Seg
             label="Menu"
             group="age"
@@ -401,6 +409,7 @@ export default function ThaliMenu({ ticketsHref }: { ticketsHref: string }) {
               { v: 'kids', text: 'Kids' },
             ]}
           />
+          )}
         </div>
 
         <ul className="thali-list">
@@ -417,8 +426,8 @@ export default function ThaliMenu({ ticketsHref }: { ticketsHref: string }) {
                 onPointerLeave={() => markHot(null)}
               >
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={dishPhoto(x.slug)} alt="" loading="lazy" />
-                <FoodMark plate={x.plate} />
+                <img src={dishSrc(x)} alt="" loading="lazy" />
+                {hasVeg && <FoodMark plate={x.plate} />}
                 <span className="nm">{x.name}</span>
                 {x.bn && <span className="bn">{x.bn}</span>}
               </motion.li>
@@ -426,31 +435,37 @@ export default function ThaliMenu({ ticketsHref }: { ticketsHref: string }) {
           </AnimatePresence>
         </ul>
 
-        <div className="thali-actions">
-          <button type="button" className="btn-primary !py-2.5 !px-6 text-sm" onClick={() => setPoster(true)}>
-            See the menu poster
-          </button>
-          <a href={ticketsHref} className="btn-secondary !py-2.5 !px-6 text-sm">
-            Passes with food →
-          </a>
-        </div>
+        {(posterSrc || ticketsHref) && (
+          <div className="thali-actions">
+            {posterSrc && (
+              <button type="button" className="btn-primary !py-2.5 !px-6 text-sm" onClick={() => setPoster(true)}>
+                See the menu poster
+              </button>
+            )}
+            {ticketsHref && (
+              <a href={ticketsHref} className="btn-secondary !py-2.5 !px-6 text-sm">
+                Passes with food →
+              </a>
+            )}
+          </div>
+        )}
       </div>
 
       <AnimatePresence>
-        {poster && (
+        {poster && posterSrc && (
           <motion.div
             className="thali-poster"
             role="dialog"
             aria-modal="true"
-            aria-label="Durga Pujo 2026 menu poster"
+            aria-label={`${label}: the menu poster`}
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={() => setPoster(false)}
           >
             <motion.img
-              src={PUJO_MENU.poster}
-              alt="A Taste of Bengal: Durga Puja 2026 menu for October 9 to 11, with the kids menu"
+              src={posterSrc}
+              alt={`${label}: the menu poster`}
               initial={{ scale: 0.94, y: 12 }}
               animate={{ scale: 1, y: 0 }}
               exit={{ scale: 0.96, opacity: 0 }}

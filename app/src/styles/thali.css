@@ -303,3 +303,21 @@
 @media (prefers-reduced-motion: reduce) {
   .lunch .pmx-meal__sky, .dinner header::after { animation: none; }
 }
+
+/* Kali Pujo: the same thali, laid out at night (spec/23 — every look has the Food section) */
+[data-theme="kali"] .thali {
+  background:
+    radial-gradient(620px 400px at 36% 60%, rgba(246, 201, 94, 0.16), transparent 70%),
+    linear-gradient(180deg, #19164a, #0d1233);
+  border-color: rgba(246, 201, 94, 0.28);
+}
+[data-theme="kali"] .thali-bowl__tag { color: #22131a; }
+[data-theme="kali"] .is-star .thali-bowl__tag { color: #fff; }
+[data-theme="kali"] .thali-bowl.is-hot .thali-bowl__tag { background: #f6c95e; color: #1a1430; }
+[data-theme="kali"] .thali-bowl__card { background: #fbf6ec; color: #1a1430; }
+[data-theme="kali"] .thali-seg { background: rgba(255, 255, 255, 0.08); }
+[data-theme="kali"] .thali-seg__pill { background: #f6c95e; }
+[data-theme="kali"] .thali-seg button[aria-pressed="true"] { color: #1a1430; }
+[data-theme="kali"] .thali-orb { background: rgba(255, 255, 255, 0.08); }
+[data-theme="kali"] .thali-actions .btn-secondary { color: var(--cream); }
+[data-theme="kali"] .thali-stop__txt { background: linear-gradient(90deg, transparent, #18164a 12px); }
