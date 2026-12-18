@@ -27,6 +27,7 @@ const DON_JOB = "2026-08-backfill-in-checkout-donations";
 const KALI_JOB = "2026-11-setup-kali-pujo-2026";
 const KALI_FIX_JOB = "2026-11-fix-kali-pujo-2026-times";
 const KALI_BOX_JOB = "2026-11-kali-home-box-numbers";
+const CAL_JOB = "2026-12-calendar-2027";
 
 beforeAll(async () => {
   const db = getDb();
@@ -83,7 +84,7 @@ beforeAll(async () => {
 describe("self-applying data migrations", () => {
   it("applies every pending job on the first run", async () => {
     const ran = await runPendingDataMigrations();
-    expect(ran.map((r) => r.key).sort()).toEqual([LEDGER_JOB, PHONE_JOB, REPAIR_JOB, DON_JOB, KALI_JOB, KALI_FIX_JOB, KALI_BOX_JOB].sort());
+    expect(ran.map((r) => r.key).sort()).toEqual([LEDGER_JOB, PHONE_JOB, REPAIR_JOB, DON_JOB, KALI_JOB, KALI_FIX_JOB, KALI_BOX_JOB, CAL_JOB].sort());
     // the recorded detail is what shows up in the admin health panel, so it has
     // to reflect what actually happened
     expect(ran.find((r) => r.key === PHONE_JOB)!.result).toContain("filled 2 blank phone field(s)");
@@ -119,7 +120,24 @@ describe("self-applying data migrations", () => {
   it("records each job as done so the state is inspectable", async () => {
     const status = await dataMigrationStatus();
     expect(status.every((s) => s.status === "done")).toBe(true);
-    expect(status.map((s) => s.key).sort()).toEqual([LEDGER_JOB, PHONE_JOB, REPAIR_JOB, DON_JOB, KALI_JOB, KALI_FIX_JOB, KALI_BOX_JOB].sort());
+    expect(status.map((s) => s.key).sort()).toEqual([LEDGER_JOB, PHONE_JOB, REPAIR_JOB, DON_JOB, KALI_JOB, KALI_FIX_JOB, KALI_BOX_JOB, CAL_JOB].sort());
+  });
+
+  it("puts the committee's 2027 calendar on the site once, dates only, without doubling", async () => {
+    const db = getDb();
+    const rows = (await db.select().from(schema.events)).filter((e) => e.slug.endsWith("-2027"));
+    expect(rows.map((e) => e.slug).sort()).toEqual(["annual-picnic-2027", "boishakhi-adda-2027", "durga-pujo-2027", "football-game-2027", "kali-pujo-2027", "saraswati-pujo-2027"]);
+    for (const e of rows) expect(e.status).toBe("published");
+    const et = (d: Date) => d.toLocaleString("en-CA", { timeZone: "America/New_York", hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" });
+    const durga = rows.find((e) => e.slug === "durga-pujo-2027")!;
+    expect(et(durga.startsAt)).toBe("2027-10-08, 00:00");
+    expect(et(durga.endsAt)).toBe("2027-10-10, 23:59");
+    expect((durga.days as { date: string }[]).map((d) => d.date)).toEqual(["2027-10-08", "2027-10-09", "2027-10-10"]);
+    const sara = rows.find((e) => e.slug === "saraswati-pujo-2027")!;
+    expect(et(sara.startsAt)).toBe("2027-02-13, 00:00");
+    expect(et(sara.endsAt)).toBe("2027-02-13, 23:59");
+    const { seedCalendar2027 } = await import("../src/lib/data-migrations");
+    expect(await seedCalendar2027()).toMatch(/^added 0/);
   });
 
   it("is safe when several instances boot at once — only one wins the claim", async () => {

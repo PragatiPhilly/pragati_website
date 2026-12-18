@@ -30,6 +30,9 @@ import { getConfig } from "@/lib/system-config";
 import { homeBoxKey } from "@/lib/home-box";
 import { saveHomeBox, suggestHomeBoxFor } from "@/lib/home-box-server";
 import { nextConfirmationNumber } from "@/lib/confirmation";
+import { calendarInstants } from "@/config/calendar-model";
+import { buildEventDays } from "@/lib/event-days";
+import { easternYear } from "@/lib/tz";
 
 const STALE_MINUTES = 15;
 
@@ -455,6 +458,11 @@ const JOBS: Job[] = [
     describe: "Kali Pujo 2026 homepage: show Durga Pujo 2026's numbers instead of a countdown (EC request)",
     run: setKaliHomeBoxNumbers,
   },
+  {
+    key: "2026-12-calendar-2027",
+    describe: "Put the committee's 2027 calendar on the site: six events, dates only, shown on the website, no passes yet",
+    run: seedCalendar2027,
+  },
 ];
 
 
@@ -665,4 +673,51 @@ export async function dataMigrationStatus(): Promise<{ key: string; status: stri
   } catch {
     return [];
   }
+}
+
+
+/**
+ * The committee's 2027 calendar (the poster of Dec 2026): six events with their
+ * dates. Times, venues and passes come later from Admin → Calendar. Each event
+ * is skipped if its slug exists or an event of the same kind is already in 2027,
+ * so an event someone made by hand is never doubled.
+ */
+export const CALENDAR_2027 = [
+  { slug: "saraswati-pujo-2027", name: "Saraswati Pujo 2027", bn: "সরস্বতী পূজা ২০২৭", theme: "saraswati", first: "2027-02-13", last: "2027-02-13", about: "Saraswati Pujo: anjali, hate khori for the little ones, and bhog together." },
+  { slug: "boishakhi-adda-2027", name: "Boishakhi Adda 2027", bn: "বৈশাখী আড্ডা ২০২৭", theme: "boishakh", first: "2027-04-17", last: "2027-04-17", about: "Welcoming the Bengali New Year with adda, music and food." },
+  { slug: "annual-picnic-2027", name: "Annual Picnic 2027", bn: "বার্ষিক বনভোজন ২০২৭", theme: "picnic", first: "2027-07-10", last: "2027-07-10", about: "A summer day out together: games, food and the whole community." },
+  { slug: "football-game-2027", name: "Football Game 2027", bn: "ফুটবল ম্যাচ ২০২৭", theme: "sports", first: "2027-08-14", last: "2027-08-14", about: "The community football game. Come to play or to cheer." },
+  { slug: "durga-pujo-2027", name: "Durga Pujo 2027", bn: "দুর্গা পূজা ২০২৭", theme: "durga", first: "2027-10-08", last: "2027-10-10", about: "Three days of Durga Pujo: anjali, bhog, dhaak and cultural evenings." },
+  { slug: "kali-pujo-2027", name: "Kali Pujo 2027", bn: "কালী পূজা ২০২৭", theme: "kali", first: "2027-11-06", last: "2027-11-06", about: "Kali Pujo night: puja, bhog and dinner, together as a community." },
+] as const;
+
+export async function seedCalendar2027(): Promise<string> {
+  const db = getDb();
+  await ensureExtraColumns();
+  const all = await db.select({ slug: schema.events.slug, theme: schema.events.theme, startsAt: schema.events.startsAt }).from(schema.events);
+  const made: string[] = [], skipped: string[] = [];
+  for (const c of CALENDAR_2027) {
+    if (all.some((e) => e.slug === c.slug || (e.theme === c.theme && easternYear(e.startsAt) === 2027))) {
+      skipped.push(c.slug);
+      continue;
+    }
+    const when = calendarInstants({ firstDay: c.first, lastDay: c.last, startTime: "", endTime: "" });
+    if (!when.ok) throw new Error(`${c.slug}: ${when.error}`);
+    await db
+      .insert(schema.events)
+      .values({
+        slug: c.slug,
+        name: c.name,
+        nameBengali: c.bn,
+        theme: c.theme,
+        description: c.about,
+        startsAt: when.startsAt,
+        endsAt: when.endsAt,
+        days: buildEventDays(when.startWall, when.endWall),
+        status: "published",
+      })
+      .onConflictDoNothing();
+    made.push(c.slug);
+  }
+  return `added ${made.length} (${made.join(", ") || "none"}); already there ${skipped.length}${skipped.length ? ` (${skipped.join(", ")})` : ""}`;
 }

@@ -6,12 +6,12 @@
  */
 import Link from "next/link";
 import { FESTIVALS } from "@/config/festivals";
-import { FESTIVAL_DAYS, kindOf } from "@/config/year";
+import { kindOf } from "@/config/year";
 import { loadHome, shortDates, type Home, type HomeEvent } from "@/lib/home";
 import { eventHasEnded } from "@/lib/season-model";
+import { isOneDay, timesUnset } from "@/lib/event-dates";
 import { flatten, fmtTime, timeLabel } from "@/lib/pujo-schedule/model";
 import { formatCents } from "@/lib/pricing";
-import { isOneDay } from "@/lib/event-dates";
 import { TZ, easternYmd } from "@/lib/tz";
 import PosterPanels from "@/components/site/PosterPanels";
 import PastLineup from "@/components/site/PastLineup";
@@ -34,10 +34,10 @@ export default async function FestivalHome({ look }: { look: "saraswati" | "bois
   const isCurrent = !!fest && fest === home.current;
   const recap = isCurrent ? home.recap : null;
   const numbers = isCurrent && home.numbers?.card ? home.numbers : null;
-  const open = !!fest && !recap && !eventHasEnded(fest, now) && (!isCurrent || !!home.registerFor);
+  // Register only for an event with passes to sell (a calendar entry may have none yet).
+  const open = !!fest && fest.passes > 0 && !recap && !eventHasEnded(fest, now) && (!isCurrent || !!home.registerFor);
   const registerHref = fest ? `/register?event=${fest.slug}` : "/register";
-  const holy = FESTIVAL_DAYS[look]?.find((d) => +new Date(d.at) > +now) ?? null;
-  const year = +easternYmd(fest?.startsAt ?? (holy ? new Date(holy.at) : now)).slice(0, 4);
+  const year = +easternYmd(fest?.startsAt ?? now).slice(0, 4);
 
   const cta = open ? (
     <Link className="wd-btn a" href={registerHref} data-register-cta>{c.register}</Link>
@@ -67,7 +67,7 @@ export default async function FestivalHome({ look }: { look: "saraswati" | "bois
             ) : numbers ? (
               <Numbers card={numbers.card!} foot={numbers.foot || undefined} />
             ) : (
-              <When fest={fest} holy={holy} now={now} />
+              <When fest={fest} now={now} />
             )}
           </div>
         </div>
@@ -216,13 +216,14 @@ export default async function FestivalHome({ look }: { look: "saraswati" | "bois
 }
 
 /** Before the day: Pragati's own date if there is one, else the festival's. */
-function When({ fest, holy, now }: { fest: HomeEvent | null; holy: { name: string; at: string } | null; now: Date }) {
+function When({ fest, now }: { fest: HomeEvent | null; now: Date }) {
+  const timed = !!fest && !timesUnset(fest.startsAt, fest.endsAt);
   if (fest && fest.startsAt <= now)
     return (
       <>
         <p className="wd-kick">Happening now</p>
         <h3>{fest.name}</h3>
-        <p>Until {isOneDay(fest.startsAt, fest.endsAt) ? clock(fest.endsAt) : long(fest.endsAt)}{fest.venueName ? `, ${fest.venueName}` : ""}. Come and join us.</p>
+        <p>{timed && isOneDay(fest.startsAt, fest.endsAt) ? `Until ${clock(fest.endsAt)}` : `Until ${long(fest.endsAt)}`}{fest.venueName ? `, ${fest.venueName}` : ""}. Come and join us.</p>
       </>
     );
   if (fest)
@@ -230,15 +231,10 @@ function When({ fest, holy, now }: { fest: HomeEvent | null; holy: { name: strin
       <>
         <h3>{fest.name}<br />{long(fest.startsAt)}</h3>
         <Until at={fest.startsAt.toISOString()} now={now.toISOString()} />
-        <p>{[isOneDay(fest.startsAt, fest.endsAt) ? `${clock(fest.startsAt)} to ${clock(fest.endsAt)}` : `Until ${long(fest.endsAt)}`, fest.venueName].filter(Boolean).join(", ")}</p>
-      </>
-    );
-  if (holy)
-    return (
-      <>
-        <h3>{holy.name}<br />{long(new Date(holy.at))}</h3>
-        <Until at={holy.at} now={now.toISOString()} />
-        <p>Pragati’s own date and venue will be announced here.</p>
+        <p>
+          {[isOneDay(fest.startsAt, fest.endsAt) ? (timed ? `${clock(fest.startsAt)} to ${clock(fest.endsAt)}` : null) : `Until ${long(fest.endsAt)}`, fest.venueName].filter(Boolean).join(", ") ||
+            "Times and venue will be announced here."}
+        </p>
       </>
     );
   return (

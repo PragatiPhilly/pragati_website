@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { existsSync } from "node:fs";
 import { resolveTheme } from "../src/lib/theme";
-import { LOOKS, YEAR, comingKinds, isPujoKind, kindOf } from "../src/config/year";
+import { LOOKS, YEAR, isPujoKind, kindOf } from "../src/config/year";
 import { site } from "../src/config/site";
-import { SCENES } from "../src/worlds/planet/scenes";
+import { HOOP, SCENES, SCENE_KINDS, pickScenes } from "../src/worlds/planet/scenes";
 
 describe("site theme (spec/17-kali-theme.md)", () => {
   it("auto / blank follows the active event", () => {
@@ -23,27 +23,40 @@ describe("site theme (spec/17-kali-theme.md)", () => {
     expect(resolveTheme("auto", "sports")).toBe("yearround");
     expect(resolveTheme("kaali", "none")).toBe("yearround");
   });
-  it("Poila Boishakh has its own look", () => {
+  it("Boishakhi Adda has its own look", () => {
     expect(resolveTheme("auto", "boishakh")).toBe("boishakh");
     expect(resolveTheme("yearround", "boishakh")).toBe("yearround");
   });
 });
 
 describe("the Pragati year (src/config/year.ts)", () => {
-  it("has one planet scene per plot, and a look picture for every look", () => {
-    expect(YEAR.length).toBe(SCENES.length);
+  it("has a planet scene for every kind of event, and a look picture for every look", () => {
+    for (const k of YEAR) expect(SCENE_KINDS as readonly string[], k.value).toContain(k.value);
+    expect(SCENE_KINDS.length).toBe(SCENES.length);
     expect(LOOKS.map((l) => l.value).sort()).toEqual([...site.themes].sort());
     for (const f of [...YEAR.map((k) => k.art), ...LOOKS.map((l) => l.still)]) expect(existsSync(`public${f}`), f).toBe(true);
   });
-  it("knows every stored kind and treats anything else as something new", () => {
+  it("names the kinds the way the calendar does", () => {
+    expect(YEAR.map((k) => k.en)).toEqual(["Saraswati Pujo", "Boishakhi Adda", "Annual Picnic", "Football Game", "Durga Pujo", "Kali Pujo", "Another event"]);
+  });
+  it("knows every stored kind and treats anything else as another event", () => {
     expect(kindOf("kali").en).toBe("Kali Pujo");
-    expect(kindOf("home").value).toBe("none"); // a plot, not an event
+    expect(kindOf("home").value).toBe("none"); // no longer a plot
+    expect(kindOf("music").value).toBe("none"); // no longer on the calendar
     expect(kindOf(undefined).value).toBe("none");
     expect(isPujoKind("durga")).toBe(true);
     expect(isPujoKind("picnic")).toBe(false);
   });
-  it("lists what is coming in calendar order, without what is already scheduled", () => {
-    const dec = new Date("2026-12-17T12:00:00Z");
-    expect(comingKinds(dec, ["music"]).slice(0, 3).map((k) => k.value)).toEqual(["saraswati", "boishakh", "picnic"]);
+});
+
+describe("the planet follows the calendar (src/worlds/planet/scenes.ts)", () => {
+  it("stands one scene per kind on the calendar, in order, with the open hoop last", () => {
+    expect(pickScenes("saraswati,boishakh,picnic,sports,durga,kali")).toEqual([0, 1, 2, 3, 4, 5, HOOP]);
+    expect(pickScenes("kali,saraswati")).toEqual([0, 5, HOOP]);
+    expect(pickScenes("durga,none")).toEqual([4, HOOP]);
+    expect(pickScenes("")).toEqual([HOOP]);
+  });
+  it("draws everything when the page says nothing", () => {
+    expect(pickScenes(undefined)).toEqual(SCENES.map((_, i) => i));
   });
 });

@@ -53,11 +53,11 @@ function MiniCard({
             className="text-sm mt-0.5 truncate"
             style={{ color: 'var(--ink-soft)' }}
           >
-            {e.venueName} · {fmt(e.startsAt, { month: 'long', day: 'numeric' })}
+            {[e.venueName, fmt(e.startsAt, { month: 'long', day: 'numeric' })].filter(Boolean).join(' · ')}
           </p>
         </div>
         <span className="btn-secondary !py-2 !px-5 text-sm w-fit shrink-0">
-          {e.endsAt > now ? 'Buy tickets' : 'See details'}
+          {e.endsAt > now && e.passes > 0 ? 'Buy tickets' : 'See details'}
         </span>
       </Link>
     </Reveal>
@@ -198,12 +198,18 @@ export default async function EventsPage() {
               </div>
 
               <div className="flex flex-wrap gap-3 mt-8">
-                <Link
-                  href={`/register?event=${featured.slug}`}
-                  className="btn-primary !px-8 !py-3.5 text-base"
-                >
-                  Buy tickets →
-                </Link>
+                {(featuredFull?.ticketTypes.length ?? 0) > 0 ? (
+                  <Link
+                    href={`/register?event=${featured.slug}`}
+                    className="btn-primary !px-8 !py-3.5 text-base"
+                  >
+                    Buy tickets →
+                  </Link>
+                ) : (
+                  <span className="text-sm self-center" style={{ color: 'var(--ink-soft)' }}>
+                    Tickets go on sale closer to the day.
+                  </span>
+                )}
                 <Link
                   href={`/events/${featured.slug}`}
                   className="btn-secondary !px-8 !py-3.5 text-base"

@@ -1155,60 +1155,7 @@ async function ClassicHome() {
               </Link>
             </Reveal>
           )}
-          {/* coming-soon tablets for pujos not yet published */}
-          {[
-            {
-              theme: 'kali',
-              img: 'img-kali',
-              bn: 'কালী পূজা ২০২৬',
-              name: 'Kali Pujo 2026',
-              chip: 'Sacred night',
-            },
-            {
-              theme: 'saraswati',
-              img: 'img-saraswati',
-              bn: 'সরস্বতী পূজা ২০২৭',
-              name: 'Saraswati Pujo 2027',
-              chip: 'Vasant Panchami',
-            },
-          ]
-            .filter(
-              (t) =>
-                featured?.theme !== t.theme &&
-                !others.some((e) => e.theme === t.theme),
-            )
-            .map((t, i) => (
-              <Reveal key={t.theme} delay={0.1 + i * 0.08}>
-                <div
-                  className="event-card h-full min-h-[200px]"
-                  style={{ cursor: 'default' }}
-                >
-                  <div className={`img ${t.img}`} />
-                  <div className="overlay" />
-                  <div className="relative z-[2] p-5 w-full">
-                    <span className="chip">{t.chip}</span>
-                    <h3
-                      className="font-[family-name:var(--font-display)] text-xl font-bold"
-                      style={{ color: '#FBF6EC' }}
-                    >
-                      <span
-                        className="font-[family-name:var(--font-bangla)] block text-sm font-normal"
-                        style={{ color: 'var(--marigold-pale)' }}
-                      >
-                        {t.bn}
-                      </span>
-                      {t.name}
-                    </h3>
-                    <p
-                      className="mt-1 text-xs font-bold uppercase tracking-widest"
-                      style={{ color: 'var(--marigold-bright)' }}
-                    >
-                      Coming soon
-                    </p>
-                  </div>
-                </div>
-              </Reveal>
-            ))}
+          {/* Only what is on the calendar shows here (Admin → Calendar). */}
         </div>
       </section>
 
@@ -1362,7 +1309,7 @@ async function ClassicHome() {
               style={{ color: 'var(--ink-soft)' }}
             >
               Pragati&apos;s annual membership unlocks member pricing on every
-              event, our yearly magazine, the summer picnic, eligibility for
+              event, our yearly magazine, the annual picnic, eligibility for
               Executive Committee positions, and a real sense of belonging.
             </p>
           </Reveal>

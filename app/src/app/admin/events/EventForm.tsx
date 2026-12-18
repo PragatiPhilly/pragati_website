@@ -55,7 +55,8 @@ export default function EventForm({ initial, suggestedBox }: { initial: EventInp
     const res = await saveEventAction({ ...ev, status: status ?? ev.status });
     setBusy(false);
     if (!res.ok) return setError(res.error ?? "Save failed");
-    router.push("/admin/events");
+    router.push(res.id ? `/admin/events/${res.id}?done=${encodeURIComponent("Saved.")}` : "/admin/events");
+    router.refresh();
   };
 
   return (
@@ -116,7 +117,7 @@ export default function EventForm({ initial, suggestedBox }: { initial: EventInp
       </div>
 
       {/* homepage box (spec/20) */}
-      <div className="festive-card p-6 grid gap-4">
+      <div id="box" className="festive-card p-6 grid gap-4" style={{ scrollMarginTop: 120 }}>
         <div>
           <h2 className="font-[family-name:var(--font-display)] text-lg font-bold">Homepage box</h2>
           <p className="text-xs mt-1" style={{ color: "var(--ink-soft)" }}>
@@ -198,8 +199,8 @@ export default function EventForm({ initial, suggestedBox }: { initial: EventInp
       </div>
 
       {/* ticket types */}
-      <div className="festive-card p-6 grid gap-4">
-        <h2 className="font-[family-name:var(--font-display)] text-lg font-bold">Ticket types</h2>
+      <div id="passes" className="festive-card p-6 grid gap-4" style={{ scrollMarginTop: 120 }}>
+        <h2 className="font-[family-name:var(--font-display)] text-lg font-bold">Passes and prices</h2>
         <p className="text-xs -mt-2" style={{ color: "var(--ink-soft)" }}>
           One row per pass. Tick exactly the days it covers — a single day, any two-day combo, or every day — and set its
           member / non-member price. Use <strong>Duplicate</strong> to copy a row and just change the days or price.

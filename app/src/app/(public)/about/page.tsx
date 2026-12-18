@@ -56,8 +56,8 @@ export default function AboutPage() {
             </p>
             <p>
               Throughout the year, Pragati organizes a diverse calendar of cultural, religious, educational, and social
-              events, including Durga Puja, Kali Puja, Saraswati Puja, Bengali New Year (Poila Boishakh), family
-              picnics, sports tournaments, literary events, music and dance performances, youth programs, and
+              events, including Durga Puja, Kali Puja, Saraswati Puja, the Bengali New Year (Boishakhi Adda), the annual
+              picnic, the football game, literary events, music and dance performances, youth programs, and
               charitable initiatives. These events provide opportunities for generations to come together, celebrate
               their heritage, and create lasting memories.
             </p>

@@ -539,6 +539,20 @@ const open: Scene = [
 ];
 
 export const SCENES: Scene[] = [saraswati, boishakh, picnic, sports, durga, kali, music, home, open];
+/** The event kind (config/year.ts) each scene belongs to. The open hoop is also where names are sewn. */
+export const SCENE_KINDS = ["saraswati", "boishakh", "picnic", "sports", "durga", "kali", "music", "home", "none"] as const;
+export const HOOP = SCENE_KINDS.indexOf("none");
+
+/**
+ * Which scenes stand on the planet, in order round it: one for each kind of
+ * event on the calendar (from the page's data-plots), and always the open hoop
+ * last, for names. With nothing to go on, all of them.
+ */
+export function pickScenes(kinds: string | null | undefined): number[] {
+  if (kinds == null) return SCENES.map((_, i) => i);
+  const picks = [...new Set(kinds.split(",").map((k) => SCENE_KINDS.indexOf(k.trim() as (typeof SCENE_KINDS)[number])).filter((i) => i >= 0 && i !== HOOP))].sort((a, b) => a - b);
+  return [...picks, HOOP];
+}
 
 // ── the face of the planet ─────────────────────────────────────────────────
 
@@ -553,8 +567,8 @@ export const MAP = 1000; // map units from the middle of the face…
 export const MAPANGLE = 1.95; // …to this many radians round the globe
 
 /** The kantha that wraps the planet: a lotus at the heart, a panel for every month, then open ground. */
-export function drawFace(o: Pen) {
-  const n = PLOTS.length, step = TAU / n;
+export function drawFace(o: Pen, picks: number[] = PLOTS.map((_, i) => i)) {
+  const n = picks.length, step = TAU / n;
   const wedge = (c: string, i: number, r0: number, r1: number, inset = 0) => o.f(c, (x) => {
     const a = i * step - Math.PI / 2 - step / 2;
     x.arc(0, 0, r1, a + inset / r1, a + step - inset / r1);
@@ -563,7 +577,8 @@ export function drawFace(o: Pen) {
     x.closePath();
   });
   for (let i = 0; i < n; i++) {
-    const [ground, panel, thread] = PLOTS[i];
+    const p = picks[i];
+    const [ground, panel, thread] = PLOTS[p];
     wedge(ground, i, 0, MAP);
     o.at(0, 0, i * step, 1, () => {
       // old-sari patches on the open ground
@@ -579,12 +594,12 @@ export function drawFace(o: Pen) {
     });
     wedge(panel, i, 330, 640, 16);
     o.at(0, 0, i * step, 1, () => {
-      const m = PANELS[i];
+      const m = PANELS[p];
       o.at(0, -505, 0, 1, () => m(o, thread));
       o.x.fillStyle = thread;
-      o.x.font = `700 ${MONTHS[i].length > 6 ? 48 : 60}px "Atma",sans-serif`;
+      o.x.font = `700 ${MONTHS[p].length > 6 ? 48 : 60}px "Atma",sans-serif`;
       o.x.textAlign = "center";
-      o.x.fillText(MONTHS[i], 0, -366);
+      o.x.fillText(MONTHS[p], 0, -366);
     });
   }
   // borders

@@ -5,9 +5,12 @@ import EventForm from "../../EventForm";
 import { requireSectionAccess } from "@/lib/auth/access";
 import { dateToEasternWall, easternYmd } from "@/lib/tz";
 import { getHomeBox, suggestHomeBoxFor } from "@/lib/home-box-server";
+import { getConfig } from "@/lib/system-config";
+import { listArchives } from "@/lib/seasons";
+import EventHeader from "../EventHeader";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Edit event" };
+export const metadata = { title: "Details and passes" };
 
 /** The datetime-local boxes show Pennsylvania time (the server runs in UTC). */
 function toLocalInput(d: Date) {
@@ -26,13 +29,22 @@ export default async function EditEventPage({ params }: { params: Promise<{ id: 
   // The event's authoritative day-keys, derived from its current date range.
   // We filter each ticket's stored dayKeys to this set so a stale key from an
   // earlier date range (e.g. a dropped "thu") can't linger in the form / UI.
-  const [homeBox, suggestedBox] = await Promise.all([getHomeBox(ev.id), suggestHomeBoxFor(ev)]);
+  const [homeBox, suggestedBox, activeSlug, archives] = await Promise.all([
+    getHomeBox(ev.id),
+    suggestHomeBoxFor(ev),
+    getConfig<string>("active_event_slug"),
+    listArchives().catch(() => []),
+  ]);
+  const isCurrent = !!activeSlug && activeSlug === ev.slug;
 
   const eventDayKeys = new Set(Array.isArray(ev.days) ? (ev.days as { key: string }[]).map((d) => d.key) : []);
 
   return (
     <div>
-      <h1 className="font-[family-name:var(--font-display)] text-3xl font-black mb-8">Edit: {ev.name}</h1>
+      <EventHeader e={ev} tab="details" isCurrent={isCurrent} archived={!isCurrent && archives.some((a) => a.eventId === ev.id)} />
+      <p className="a-sub" style={{ margin: "0 0 18px" }}>
+        Everything about the event in one form: description, dates and times, the homepage box, passes, prices and promo codes. Saving takes you back to its overview.
+      </p>
       <EventForm
         suggestedBox={suggestedBox}
         initial={{

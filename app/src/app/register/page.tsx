@@ -1,4 +1,5 @@
 import { notFound, redirect } from "next/navigation";
+import { eventDateLine } from "@/lib/event-dates";
 import { eq } from "drizzle-orm";
 import { getDb, schema } from "@/db/client";
 import { getActiveEvent, getEventBySlug } from "@/lib/queries/events";
@@ -81,6 +82,33 @@ export default async function RegisterPage({
           <div className="mt-8 flex flex-wrap justify-center gap-3">
             <Link href="/signup" className="btn-primary">Become a member →</Link>
             <Link href="/events" className="btn-secondary">See events</Link>
+          </div>
+        </div>
+      </ThemeWorld>
+    );
+  }
+
+  // On the calendar, but its passes aren't set up yet: nothing to sell.
+  if (full.ticketTypes.length === 0) {
+    return (
+      <ThemeWorld>
+        <Header />
+        <div className="mx-auto max-w-lg px-5 py-24 text-center">
+          <p className="text-5xl mb-4">🪔</p>
+          {full.nameBengali && (
+            <p className="font-[family-name:var(--font-bangla)] text-xl mb-1" style={{ color: "var(--sindoor)" }}>
+              {full.nameBengali}
+            </p>
+          )}
+          <h1 className="font-[family-name:var(--font-display)] text-3xl font-black mb-3">
+            {`Tickets for ${full.name} aren’t on sale yet`}
+          </h1>
+          <p className="leading-relaxed" style={{ color: "var(--ink-soft)" }}>
+            {eventDateLine(full.startsAt, full.endsAt)}. Registration opens here closer to the day. Members hear first.
+          </p>
+          <div className="mt-8 flex flex-wrap justify-center gap-3">
+            <Link href={`/events/${full.slug}`} className="btn-primary">About {full.name}</Link>
+            <Link href="/signup" className="btn-secondary">Become a member</Link>
           </div>
         </div>
       </ThemeWorld>

@@ -331,6 +331,8 @@ export default async function EventDetailPage({
   };
   // Over → no price table, no Register button (spec/16-post-event-mode.md).
   const ended = eventHasEnded(event);
+  // On the calendar but no passes yet: show the date, not a Register button.
+  const onSale = !ended && event.ticketTypes.length > 0;
   const adultGroups = groupByCoverage(adult);
   const studentGroups = groupByCoverage(student);
 
@@ -470,7 +472,24 @@ export default async function EventDetailPage({
         </Reveal>
       )}
 
-      {!ended && (
+      {!ended && !onSale && (
+      <Reveal delay={0.25}>
+        <div id="tickets" className="mt-14 scroll-mt-24 festive-card p-6">
+          <h2 className="font-[family-name:var(--font-display)] text-2xl font-bold mb-2">
+            Tickets
+          </h2>
+          <p className="leading-relaxed" style={{ color: 'var(--ink-soft)' }}>
+            Tickets go on sale closer to the day. Members hear first, and save on every pass.
+          </p>
+          <div className="mt-4 flex flex-wrap gap-3">
+            <Link href="/signup" className="btn-primary !py-2.5 !px-6 text-sm">Become a member</Link>
+            <Link href="/events" className="btn-secondary !py-2.5 !px-6 text-sm">See all events</Link>
+          </div>
+        </div>
+      </Reveal>
+      )}
+
+      {onSale && (
       <Reveal delay={0.25}>
         <div id="tickets" className="mt-14 scroll-mt-24">
           <h2 className="font-[family-name:var(--font-display)] text-2xl font-bold mb-3">
@@ -592,7 +611,7 @@ export default async function EventDetailPage({
         </section>
       )}
 
-      {!ended && (
+      {onSale && (
       <Reveal delay={0.3}>
         <div className="mt-10 flex flex-wrap items-center gap-4">
           <Link

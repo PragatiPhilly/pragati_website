@@ -1,5 +1,5 @@
 /**
- * Words for the two festival worlds (Saraswati Puja, Poila Boishakh). Everything
+ * Words for the two festival worlds (Saraswati Pujo, Boishakhi Adda). Everything
  * here is safe to edit: no code depends on the wording.
  *
  * `rites` is what the day usually holds. It is shown without times until the
@@ -90,14 +90,14 @@ export const FESTIVALS: Record<"saraswati" | "boishakh", FestivalCopy> = {
     verse: "With veena and book in your hands, Devi Bharati, we bow to you.",
     joinBn: "প্রগতি পরিবারের অংশ হোন",
     join: "Become part of home, away from home.",
-    joinText: "Membership opens member pricing on every event, our yearly magazine, the summer picnic, and a place to belong.",
+    joinText: "Membership opens member pricing on every event, our yearly magazine, the annual picnic, and a place to belong.",
     give: "Keep the lamps on the water lit.",
   },
   boishakh: {
     title: "A new year comes down the river",
     titleBn: (y) => `শুভ নববর্ষ ${bnDigits(y - 593)}`,
     lead: "New clothes, a red-bordered sari, a mela on the bank. Move your hand and the wind picks up.",
-    register: "Register for Poila Boishakh",
+    register: "Register for Boishakhi Adda",
     aboutBn: "আমাদের ঘাট, আমাদের পাড়া",
     about: "From one river to another, since 1972",
     quoteBn: "“যেখানে চেনা মুখের ভিড়, সেখানেই নববর্ষ।”",

@@ -7,7 +7,7 @@
  *
  * Safety rails:
  *  - super_admin always sees everything and is not configurable
- *  - LOCKED sections (Roles, Audit log, Settings) are super-admin-only and
+ *  - LOCKED sections (Roles, Audit log, Settings, the Website desk) are super-admin-only and
  *    can never be granted — so an admin can't be given the power to widen
  *    their own access
  *  - the matrix controls which pages a role can OPEN; destructive actions
@@ -22,7 +22,7 @@ export * from "@/lib/auth/sections";
 import { SECTIONS, type SectionKey } from "@/lib/auth/sections";
 
 /** Never grantable — super admins only, regardless of the matrix. */
-export const LOCKED_SECTIONS: SectionKey[] = ["roles", "audit", "settings", "email_preview", "projections"];
+export const LOCKED_SECTIONS: SectionKey[] = ["roles", "audit", "settings", "email_preview", "projections", "website"];
 
 /** What the matrix can hand out. */
 export const CONFIGURABLE_SECTIONS = SECTIONS.filter((s) => !LOCKED_SECTIONS.includes(s.key));

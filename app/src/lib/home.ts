@@ -47,10 +47,12 @@ export async function loadHome() {
   const str = (k: string) => String(cfg[k] ?? "").trim();
   const upcoming = events.filter((e) => e.endsAt > now);
   const past = events.filter((e) => e.endsAt <= now).sort((a, b) => +b.endsAt - +a.endsAt);
-  const current = active && active.status === "published" ? active : null;
+  // The same row as in the lists (so `upcoming.includes(current)` holds), with its pass count.
+  const current = active && active.status === "published" ? (events.find((e) => e.id === active.id) ?? null) : null;
 
-  // Online registration is for the current event only, and only while it is on sale.
-  const registerFor = current && !eventHasEnded(current, now) && str("registration_paused") !== "yes" ? current : null;
+  // Online registration is for the current event only, and only while it is on
+  // sale: not ended, not paused, and with at least one pass to sell.
+  const registerFor = current && !eventHasEnded(current, now) && current.passes > 0 && str("registration_paused") !== "yes" ? current : null;
   const postEvent = isPostEvent(postMode, current, now);
   const recap = postEvent && current ? await getRecap(current) : null;
   const box = current && !recap ? await getHomeBox(current.id) : null;

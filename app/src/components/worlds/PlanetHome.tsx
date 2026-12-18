@@ -1,20 +1,18 @@
 /**
- * The year-round homepage: what the site is between festivals, and during
- * picnics, sports days and music nights. One stitched planet with a plot for
- * every part of the Pragati year. The plots come from config/year.ts and fill
- * themselves from Admin → Events.
+ * The year-round homepage: what the site is between festivals, and during the
+ * picnic and the football game. One stitched planet with a plot for each kind of
+ * event on Pragati's calendar (Admin → Calendar), and nothing that isn't on it.
  */
 import Link from "next/link";
-import { FESTIVAL_DAYS, YEAR, comingKinds, kindOf, usualLine, type EventKind } from "@/config/year";
+import { YEAR, kindOf, type EventKind } from "@/config/year";
 import { eventsOfKind, loadHome, shortDates, type Home, type HomeEvent } from "@/lib/home";
 import { eventHasEnded } from "@/lib/season-model";
 import PhotoSlideshow from "@/components/site/PhotoSlideshow";
 import ScrollToTop from "@/components/site/ScrollToTop";
 import FloatingRegister from "@/components/site/FloatingRegister";
-import { TZ } from "@/lib/tz";
 import WorldStage from "./WorldStage";
 import Until from "./Until";
-import { Banner, Boards, Fee, Heading, Magazine, Numbers, dollars } from "./parts";
+import { Banner, Boards, Fee, Heading, Magazine, Numbers } from "./parts";
 
 const RECENT = 300 * 864e5; // "celebrated" is worth saying for about ten months
 
@@ -22,11 +20,15 @@ export default async function PlanetHome() {
   const home = await loadHome();
   const { now, upcoming, past, registerFor, recap, current } = home;
   const next = (current && upcoming.includes(current) ? current : null) ?? upcoming[0] ?? null;
-  // Nothing on the calendar: count down to the next festival day we know of.
-  const holy = next ? null : Object.entries(FESTIVAL_DAYS).flatMap(([look, l]) => l!.map((d) => ({ ...d, kind: kindOf(look) }))).filter((d) => +new Date(d.at) > +now).sort((a, b) => +new Date(a.at) - +new Date(b.at))[0] ?? null;
+  // A plot for each kind of event on the calendar: coming up, or just celebrated.
+  // The planet draws the same list (data-plots), with the open hoop last.
+  const plots = YEAR.filter((k) => {
+    const { next: n, last } = eventsOfKind(home, k.value);
+    return !!n || (!!last && +now - +last.endsAt < RECENT);
+  });
 
   return (
-    <div className="world-home">
+    <div className="world-home" data-plots={plots.map((k) => k.value).join(",")}>
       <WorldStage look="yearround" />
       <ScrollToTop />
       {registerFor && !recap && <FloatingRegister label={`Register for ${registerFor.name}`} />}
@@ -34,8 +36,8 @@ export default async function PlanetHome() {
       <section id="hero" data-stop="hero" className="wd-sec wd-hero">
         <div className="wd-wrap">
           <div className="wd-say">
-            <Heading as="h1" bn="বারো মাসে তেরো পার্বণ">A small planet that never stops celebrating</Heading>
-            <p className="wd-lead">Thirteen festivals in twelve months, as the saying goes. Every one of ours is sewn onto this kantha. Turn it, tap a place, or scroll round the year.</p>
+            <Heading as="h1" bn="সারা বছরের উৎসব">Our year, sewn into one kantha</Heading>
+            <p className="wd-lead">Every event on Pragati’s calendar has its own place on this cloth. Turn it, tap a place, or scroll round the year.</p>
           </div>
           <div className="wd-patch wd-when">
             {recap ? (
@@ -50,14 +52,6 @@ export default async function PlanetHome() {
                   <EventButton e={next} home={home} main />
                 </div>
               </>
-            ) : holy ? (
-              <>
-                <p className="wd-bn" lang="bn">এর পরে {holy.kind.bn}</p>
-                <h3>Next: {holy.kind.en}</h3>
-                <p>{holy.name} is {new Date(holy.at).toLocaleDateString("en-US", { timeZone: TZ, weekday: "long", month: "long", day: "numeric" })}. Pragati’s date and venue to come.</p>
-                <Until at={holy.at} now={now.toISOString()} />
-                <div className="wd-acts"><a className="wd-btn a" href="#next">See what’s coming</a></div>
-              </>
             ) : (
               <>
                 <h3>The next celebration is being planned</h3>
@@ -69,13 +63,13 @@ export default async function PlanetHome() {
         </div>
         <Banner home={home} />
         <nav className="wd-tags" aria-label="Around the year">
-          {YEAR.map((k, i) => (
+          {plots.map((k, i) => (
             <a key={k.value} href={`#plot-${i}`} data-tag={i}>{k.en}</a>
           ))}
         </nav>
       </section>
 
-      {YEAR.map((k, i) => <Plot key={k.value} kind={k} i={i} home={home} />)}
+      {plots.map((k, i) => <Plot key={k.value} kind={k} i={i} home={home} />)}
 
       <section id="next" data-stop="next" className="wd-sec">
         <div className="wd-wrap">
@@ -85,12 +79,12 @@ export default async function PlanetHome() {
               {upcoming.slice(0, 5).map((e) => (
                 <li key={e.id}><Link href={`/events/${e.slug}`}><b>{e.name}</b><span>{[shortDates(e, now), e.venueName].filter(Boolean).join(", ")}</span></Link></li>
               ))}
-              {comingKinds(now, upcoming.map((e) => kindOf(e.theme).value)).slice(0, Math.max(0, 5 - upcoming.length)).map((k) => (
-                <li key={k.value}><div><b>{k.en}</b><span>{usualLine(k)}</span></div></li>
-              ))}
+              {upcoming.length === 0 && (
+                <li><div><b>The next celebration is being planned</b><span>Members hear first</span></div></li>
+              )}
             </ul>
             <div className="wd-acts">
-              <Link className="wd-btn a" href="/events">Full calendar</Link>
+              <Link className="wd-btn a" href="/events">All events</Link>
               <Link className="wd-btn b" href="/contact">Suggest an event</Link>
             </div>
           </div>
@@ -166,7 +160,8 @@ export default async function PlanetHome() {
 }
 
 function EventButton({ e, home, main = false }: { e: HomeEvent; home: Home; main?: boolean }) {
-  const open = !eventHasEnded(e, home.now) && (e !== home.current || !!home.registerFor);
+  // Register only where there is something to sell: a calendar entry may have no passes yet.
+  const open = !eventHasEnded(e, home.now) && e.passes > 0 && (e !== home.current || !!home.registerFor);
   return open && (main || e === home.registerFor) ? (
     <Link className="wd-btn a" href={`/register?event=${e.slug}`} data-register-cta={main || undefined}>Register</Link>
   ) : (
@@ -182,7 +177,11 @@ function Plot({ kind, i, home }: { kind: EventKind; i: number; home: Home }) {
     <section id={`plot-${i}`} data-stop={`plot-${i}`} className={`wd-sec wd-plot${i % 2 ? " wd-flip" : ""}${kind.night ? " wd-night" : ""}`}>
       <div className="wd-wrap">
         <div className="wd-half">
-          <Heading bn={kind.bn}>{kind.en}</Heading>
+          {kind.value === "none" && (next ?? recent) ? (
+            <Heading bn={(next ?? recent)!.nameBengali || kind.bn}>{(next ?? recent)!.name}</Heading>
+          ) : (
+            <Heading bn={kind.bn}>{kind.en}</Heading>
+          )}
           <p className="wd-lead">{kind.line}</p>
           {next ? (
             <>
@@ -191,19 +190,10 @@ function Plot({ kind, i, home }: { kind: EventKind; i: number; home: Home }) {
             </>
           ) : recent ? (
             <>
-              <p className="wd-label">Celebrated {shortDates(recent, home.now)}</p>
+              <p className="wd-label">{recent.name}, celebrated {shortDates(recent, home.now)}</p>
               <div className="wd-acts"><Link className="wd-btn b" href={`/events/${recent.slug}`}>Look back</Link></div>
             </>
-          ) : kind.value === "none" ? (
-            <>
-              <p className="wd-label">{kind.usual}</p>
-              <div className="wd-acts"><Link className="wd-btn a" href="/contact">Suggest an event</Link></div>
-            </>
-          ) : kind.event === false ? (
-            <div className="wd-acts"><Link className="wd-btn a" href="/signup">Become a neighbour, {dollars(home.membershipCents)} a year</Link></div>
-          ) : (
-            <p className="wd-label">{usualLine(kind)}</p>
-          )}
+          ) : null}
         </div>
       </div>
     </section>

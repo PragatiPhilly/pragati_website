@@ -3,7 +3,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import LeadershipBoards from "@/components/site/LeadershipBoards";
 import MagazineShelf from "@/components/site/MagazineShelf";
-import { comingKinds, kindOf, usualLine, type EventKind } from "@/config/year";
+import { kindOf, type EventKind } from "@/config/year";
 import { shortDates, type Home, type HomeEvent } from "@/lib/home";
 import type { Recap } from "@/lib/season-model";
 import { formatCents } from "@/lib/pricing";
@@ -69,20 +69,16 @@ const Card = ({ href, kind, title, bn, sub, flag }: { href: string | null; kind:
 
 const where = (e: HomeEvent, now: Date) => [shortDates(e, now), e.venueName].filter(Boolean).join(", ");
 
-/** What's on, what's just been, and what usually comes next. */
+/** What's on the calendar next, and what has just been. Only what is on the calendar. */
 export function EventCards({ home, max = 5 }: { home: Home; max?: number }) {
   const { now, upcoming, past, current } = home;
   const first = current && upcoming.includes(current) ? current : upcoming[0];
   const list = [...(first ? [first] : []), ...upcoming.filter((e) => e !== first)].slice(0, max - 1);
   const last = past[0];
-  const soon = comingKinds(now, list.map((e) => kindOf(e.theme).value)).slice(0, Math.max(0, max - list.length - (last ? 1 : 0)));
   return (
     <div className="wd-cards">
       {list.map((e, i) => (
         <Card key={e.id} href={`/events/${e.slug}`} kind={kindOf(e.theme)} title={e.name} bn={e.nameBengali} sub={where(e, now)} flag={i === 0 ? "Next" : undefined} />
-      ))}
-      {soon.map((k) => (
-        <Card key={k.value} href={null} kind={k} title={k.en} bn={k.bn} sub={usualLine(k)} />
       ))}
       {last && <Card href={`/events/${last.slug}`} kind={kindOf(last.theme)} title={last.name} bn={last.nameBengali} sub={`${where(last, now)}. Thank you for coming.`} flag="Celebrated" />}
     </div>

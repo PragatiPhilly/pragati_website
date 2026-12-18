@@ -1,4 +1,6 @@
+import Link from "next/link";
 import EventForm from "../EventForm";
+import Icon from "@/components/admin/Icon";
 import { requireSectionAccess } from "@/lib/auth/access";
 import { suggestHomeBoxFor } from "@/lib/home-box-server";
 
@@ -11,7 +13,16 @@ export default async function NewEventPage() {
   const suggestedBox = await suggestHomeBoxFor(null);
   return (
     <div>
-      <h1 className="font-[family-name:var(--font-display)] text-3xl font-black mb-8">New event</h1>
+      <Link href="/admin/events" className="a-back">
+        <Icon name="back" size={16} />
+        Calendar
+      </Link>
+      <div className="a-head" style={{ paddingTop: 0 }}>
+        <div>
+          <h1 className="a-h1">New event, full form</h1>
+          <p className="a-sub">Dates, passes and prices in one go. For a quick entry on the calendar, use “Add an event” on the Calendar instead.</p>
+        </div>
+      </div>
       <EventForm
         suggestedBox={suggestedBox}
         initial={{

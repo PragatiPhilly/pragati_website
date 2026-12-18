@@ -2,6 +2,8 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
+import Icon from "@/components/admin/Icon";
 import { closeOutAndSwitchAction } from "./actions";
 
 /**
@@ -32,46 +34,70 @@ export default function CloseOutPanel({
       router.refresh();
     });
 
+  if (next.passes === 0) {
+    return (
+      <div className="a-note info" style={{ margin: 0, alignItems: "center" }}>
+        <Icon name="calendar" />
+        <span style={{ flex: 1 }}>
+          <b>Next up: {next.name}</b>, {next.when}. It needs at least one pass before it can be started{current ? ` and ${current.name} closed` : ""}.
+        </span>
+        <Link className="a-btn sm" href={`/admin/events/${next.id}/edit#passes`}>Add passes</Link>
+      </div>
+    );
+  }
+
   return (
-    <div className="festive-card p-6 mb-6" style={{ borderColor: "var(--sindoor)", borderWidth: 2 }}>
-      <p className="text-xs font-bold uppercase tracking-wider" style={{ color: "var(--sindoor)" }}>
-        Start the next event
-      </p>
-      <p className="font-[family-name:var(--font-display)] text-2xl font-black mt-1">
-        {current ? `Close ${current.name} → make ${next.name} current` : `Make ${next.name} current`}
-      </p>
-      <ul className="text-sm mt-3 grid gap-1.5" style={{ color: "var(--ink-soft)" }}>
+    <section className="a-card a-pad a-next" aria-labelledby="next-h">
+      <p className="a-sm" style={{ margin: 0, color: "var(--red)", fontWeight: 700 }}>Start the next event</p>
+      <h2 className="a-h2" id="next-h" style={{ margin: "4px 0 12px" }}>
+        {current ? `Close ${current.name}, then start ${next.name}` : `Start ${next.name}`}
+      </h2>
+      <ul className="a-ticks">
         {current && (
           <li>
-            📦 <strong style={{ color: "var(--ink)" }}>{current.name}</strong> is kept, not deleted — {current.regs} registrations, {current.collected} collected. Its final
-            numbers are frozen as a summary here, and every tab can load it again from the event switcher.
+            <Icon name="book" />
+            <span>
+              <b>{current.name}</b> is kept, not deleted: {current.regs} registrations, {current.collected} collected. Its final numbers are frozen as a summary, and every page can load it again from the event switcher.
+            </span>
           </li>
         )}
-        {current && <li>🗂 Donations and membership dues that came in during {current.name} are filed under it.</li>}
+        {current && (
+          <li>
+            <Icon name="gift" />
+            <span>Donations and membership dues that came in during {current.name} are filed under it.</span>
+          </li>
+        )}
         <li>
-          🌱 Dashboard, Registrations, Payments, Donations, Kitchen and Food line start fresh for <strong style={{ color: "var(--ink)" }}>{next.name}</strong> ({next.when}
-          {next.passes ? ` · ${next.passes} passes` : " · no passes yet — add them first"}).
+          <Icon name="spark" />
+          <span>
+            Home, Registrations, Payments, Donations, Kitchen and Food line start fresh for <b>{next.name}</b> ({next.when}, {next.passes} {next.passes === 1 ? "pass" : "passes"}).
+          </span>
         </li>
-        <li>🏠 The homepage features {next.name}; {current?.name ?? "the old event"} shows as a past event. Members are not affected.</li>
+        <li>
+          <Icon name="website" />
+          <span>The homepage features {next.name}; {current?.name ?? "the old event"} shows as a past event. Members are not affected.</span>
+        </li>
       </ul>
-      {!next.published && (
-        <label className="flex items-center gap-2 text-sm mt-4 font-semibold">
-          <input type="checkbox" className="w-5 h-5" checked={publish} onChange={(e) => setPublish(e.target.checked)} />
-          Publish {next.name} and open online registration now
+      <div className="a-stack" style={{ gap: 8, marginTop: 14 }}>
+        {!next.published && (
+          <label className="a-check">
+            <input type="checkbox" checked={publish} onChange={(e) => setPublish(e.target.checked)} />
+            Show {next.name} on the website and open online registration now
+          </label>
+        )}
+        <label className="a-check">
+          <input type="checkbox" checked={sure} onChange={(e) => setSure(e.target.checked)} />
+          I&apos;ve checked {next.name}&apos;s date, venue and prices
         </label>
-      )}
-      <label className="flex items-center gap-2 text-sm mt-2">
-        <input type="checkbox" className="w-5 h-5" checked={sure} onChange={(e) => setSure(e.target.checked)} />
-        I&apos;ve checked {next.name}&apos;s date, venue and prices
-      </label>
-      <button className="btn-primary mt-4 !py-3 !px-6" disabled={pending || !sure || next.passes === 0} onClick={go}>
-        {pending ? "Working…" : current ? `Close ${current.name} & start ${next.name}` : `Start ${next.name}`}
+      </div>
+      <button className="a-btn pri" style={{ marginTop: 14 }} disabled={pending || !sure || next.passes === 0} onClick={go}>
+        {pending ? "Working…" : current ? `Close ${current.name} and start ${next.name}` : `Start ${next.name}`}
       </button>
       {msg && (
-        <p className="mt-3 rounded-xl px-4 py-3 text-sm font-semibold" style={{ background: msg.ok ? "rgba(92,138,58,0.15)" : "rgba(200,16,46,0.1)", color: msg.ok ? "var(--leaf-deep)" : "var(--sindoor)" }} role="status">
+        <p className={`a-note${msg.ok ? " ok" : ""}`} style={{ marginTop: 12, marginBottom: 0 }} role="status">
           {msg.text}
         </p>
       )}
-    </div>
+    </section>
   );
 }

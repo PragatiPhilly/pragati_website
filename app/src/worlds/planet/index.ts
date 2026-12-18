@@ -12,9 +12,8 @@ import { PI, TAU, clamp, createWalk, seeded, smooth, type Engine, type Stops } f
 import { Pen, person, someone, type Person } from "../folk";
 import * as G from "./gl";
 import { cloth, sew, thread, type Stitch } from "./sew";
-import { MAP, MAPANGLE, R, SCENES, UNIT, WIDE, clampWords, drawFace, setHoop, type Layer } from "./scenes";
+import { MAP, MAPANGLE, R, SCENES, UNIT, WIDE, clampWords, drawFace, pickScenes, setHoop, type Layer } from "./scenes";
 
-const N = SCENES.length, STEP = TAU / N;
 const OY = 0.82; // where the ground sits on a board, from the top
 const FOCAL = 1 / Math.tan((35 * PI) / 360);
 const rgb = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
@@ -26,42 +25,72 @@ const rgb = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) 
  */
 const stop = (at: number, dist: number, eye: number, look: number, x: number, y: number, tilt: number, seam: number, lo: string, hi: string) => [at, dist, eye, look, x, y, tilt, seam, ...rgb(lo), ...rgb(hi)];
 const near = (i: number, x: number, seam: number, lo: string, hi: string) => stop(i, 10.9, R + 2.7, R + 1.95, x, 0, 0, seam, lo, hi);
-const DESK: Stops = {
-  hero: stop(0, 40, 3.2, 0.4, 0.39, -0.03, 0, 0.4, "#ffe9c6", "#ffd3a1"),
-  "plot-0": near(0, 0.4, 1.6, "#fff3c4", "#bfe4ea"),
-  "plot-1": near(1, -0.4, 1.6, "#ffe9c9", "#ffbe8e"),
-  "plot-2": near(2, 0.4, 1.6, "#eaf6d6", "#9ad6e6"),
-  "plot-3": near(3, -0.4, 1.6, "#fff4cf", "#8fd0dd"),
-  "plot-4": near(4, 0.4, 1.6, "#ffe7b4", "#f9a877"),
-  "plot-5": near(5, -0.4, -1.6, "#ffe7b4", "#f9a877"),
-  "plot-6": near(6, 0.4, -1.6, "#e2d5fa", "#b9c4f0"),
-  "plot-7": near(7, -0.4, 1.6, "#ffe0cf", "#dccdf6"),
-  "plot-8": near(8, 0.4, 1.6, "#fff6e6", "#ffdcb4"),
-  next: stop(9.6, 30, 10.5, 5.2, 0.5, -0.1, 0.1, 1.6, "#fff3dd", "#f6d9ae"),
-  past: stop(13, 30, 10.5, 5.2, -0.5, -0.1, 0.1, -1.6, "#ffe7b4", "#f9a877"),
-  about: stop(14.5, 21, 1.5, 0.4, 0.56, 0, 0, 1.6, "#d9efe6", "#a8d8d6"),
-  people: stop(16, 27, R + 7.5, R + 5.6, 0, -0.42, 0, 1.6, "#ffe6d2", "#ffcfa6"),
-  magazine: stop(16.8, 22, R + 3, R + 1.5, 0.45, -0.2, 0, 1.6, "#fff0d6", "#f3d6a2"),
-  join: stop(17, 11.4, R + 2.8, R + 2.15, 0.42, 0, 0, 1.6, "#fff6e6", "#ffd9a0"),
-  give: stop(23, 26, R + 4, R + 1.4, 0, -0.34, 0, -1.6, "#e2d5fa", "#b9c4f0"),
-  foot: stop(27, 62, 4, 0.5, 0, -0.27, 0, -1.6, "#e2d5fa", "#b9c4f0"),
-};
-const tall = (v: number[], dist: number, x: number, y: number, look = v[3]) => [v[0], dist, v[2], look, x, y, ...v.slice(6)];
-const PHONE: Stops = Object.fromEntries(
-  Object.entries(DESK).map(([k, v]) => {
-    if (k === "hero") return [k, tall(v, 84, 0, 0.36)];
-    if (k.startsWith("plot")) return [k, tall(v, 23, 0, 0.14, R + 0.9)];
-    if (k === "join") return [k, tall(v, 25, 0, 0.5)];
-    if (k === "foot") return [k, tall(v, 92, 0, 0.05)];
-    if (k === "people") return [k, tall(v, 34, 0, -0.5)];
-    return [k, tall(v, v[1] * 1.7, v[4] * 1.2, -0.45)];
-  }),
-);
+/** Each scene's sky: the hem (day or night) and the day cloth's colours. */
+const SKY: [number, string, string][] = [
+  [1.6, "#fff3c4", "#bfe4ea"],
+  [1.6, "#ffe9c9", "#ffbe8e"],
+  [1.6, "#eaf6d6", "#9ad6e6"],
+  [1.6, "#fff4cf", "#8fd0dd"],
+  [1.6, "#ffe7b4", "#f9a877"],
+  [-1.6, "#ffe7b4", "#f9a877"],
+  [-1.6, "#e2d5fa", "#b9c4f0"],
+  [1.6, "#ffe0cf", "#dccdf6"],
+  [1.6, "#fff6e6", "#ffdcb4"],
+];
+
+/**
+ * The camera's stops for the scenes on this planet (`picks`, in order round it,
+ * the open hoop last). With all nine scenes these are exactly the stops the
+ * planet was drawn with; with fewer, the stops after the plots close up so the
+ * "Sew your name in" stop still lands on the hoop.
+ */
+function planStops(picks: number[]): { DESK: Stops; PHONE: Stops } {
+  const N = picks.length;
+  // The hoop is plot N−1; join must come to rest on it (≡ N−1 round the planet).
+  // Pick the turn nearest where it sat with nine scenes, and spread the stops
+  // between "past" and "join" over the same distance.
+  const past = N + 4, want = N + 8;
+  let join = want + ((((N - 1 - want) % N) + N) % N);
+  if (join - N >= past + 1.5 && join - want > N / 2) join -= N;
+  const k = (join - past) / 4, at = (o: number) => past + o * k;
+  const DESK: Stops = { hero: stop(0, 40, 3.2, 0.4, 0.39, -0.03, 0, 0.4, "#ffe9c6", "#ffd3a1") };
+  picks.forEach((p, r) => {
+    const [seam, lo, hi] = SKY[p];
+    DESK[`plot-${r}`] = near(r, r % 2 ? -0.4 : 0.4, seam, lo, hi);
+  });
+  Object.assign(DESK, {
+    next: stop(N + 0.6, 30, 10.5, 5.2, 0.5, -0.1, 0.1, 1.6, "#fff3dd", "#f6d9ae"),
+    past: stop(past, 30, 10.5, 5.2, -0.5, -0.1, 0.1, -1.6, "#ffe7b4", "#f9a877"),
+    about: stop(at(1.5), 21, 1.5, 0.4, 0.56, 0, 0, 1.6, "#d9efe6", "#a8d8d6"),
+    people: stop(at(3), 27, R + 7.5, R + 5.6, 0, -0.42, 0, 1.6, "#ffe6d2", "#ffcfa6"),
+    magazine: stop(at(3.8), 22, R + 3, R + 1.5, 0.45, -0.2, 0, 1.6, "#fff0d6", "#f3d6a2"),
+    join: stop(join, 11.4, R + 2.8, R + 2.15, 0.42, 0, 0, 1.6, "#fff6e6", "#ffd9a0"),
+    give: stop(join + 6, 26, R + 4, R + 1.4, 0, -0.34, 0, -1.6, "#e2d5fa", "#b9c4f0"),
+    foot: stop(join + 10, 62, 4, 0.5, 0, -0.27, 0, -1.6, "#e2d5fa", "#b9c4f0"),
+  });
+  const tall = (v: number[], dist: number, x: number, y: number, look = v[3]) => [v[0], dist, v[2], look, x, y, ...v.slice(6)];
+  const PHONE: Stops = Object.fromEntries(
+    Object.entries(DESK).map(([key, v]) => {
+      if (key === "hero") return [key, tall(v, 84, 0, 0.36)];
+      if (key.startsWith("plot")) return [key, tall(v, 23, 0, 0.14, R + 0.9)];
+      if (key === "join") return [key, tall(v, 25, 0, 0.5)];
+      if (key === "foot") return [key, tall(v, 92, 0, 0.05)];
+      if (key === "people") return [key, tall(v, 34, 0, -0.5)];
+      return [key, tall(v, v[1] * 1.7, v[4] * 1.2, -0.45)];
+    }),
+  );
+  return { DESK, PHONE };
+}
 
 type Unit = { scene: number; layer?: Layer; angle: number; z: number; px: number; py: number; k: number; walk?: number };
 
 export function mountPlanet(canvas: HTMLCanvasElement, root: HTMLElement, engine: Engine) {
   const { s } = engine, rnd = seeded(), low = innerWidth < 800;
+  // The scenes on this planet: one per kind of event on the calendar, then the hoop.
+  const picks = pickScenes(root.querySelector<HTMLElement>("[data-plots]")?.dataset.plots);
+  const N = picks.length, STEP = TAU / N;
+  const { DESK, PHONE } = planStops(picks);
+  const ourFace = (o: Pen) => drawFace(o, picks);
   const ctx = canvas.getContext("webgl2", { antialias: true, alpha: false, powerPreference: "high-performance" });
   if (!ctx) throw new Error("webgl2 unavailable");
   const gl = ctx;
@@ -123,7 +152,7 @@ export function mountPlanet(canvas: HTMLCanvasElement, root: HTMLElement, engine
 
   // ── units: every layer of every scene, then the walkers ─────────────────
   const all: Unit[] = [];
-  SCENES.forEach((sc, i) => sc.forEach((l) => {
+  picks.map((p) => SCENES[p]).forEach((sc, i) => sc.forEach((l) => {
     const c = l.spin ?? l.burst ?? { x: 0, y: 0 };
     all.push({ scene: i, layer: l, angle: i * STEP, z: l.z, px: c.x * UNIT, py: -c.y * UNIT, k: rnd() * 9 });
   }));
@@ -191,7 +220,7 @@ export function mountPlanet(canvas: HTMLCanvasElement, root: HTMLElement, engine
     x.fillRect(0, 0, q, q);
     x.translate(q / 2, q / 2);
     x.scale(q / 2 / MAP, q / 2 / MAP);
-    drawFace(new Pen(x));
+    ourFace(new Pen(x));
     gl.activeTexture(gl.TEXTURE2);
     gl.bindTexture(gl.TEXTURE_2D, face);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
@@ -206,7 +235,7 @@ export function mountPlanet(canvas: HTMLCanvasElement, root: HTMLElement, engine
   jobs.push(() => {
     // …and as stitches
     const S = low ? 760 : 1040;
-    const b = sew(drawFace, { size: S, span: MAP * 2, gap: 7.6 * (low ? 1.15 : 1), len: 8.2 * (low ? 1.15 : 1), max: low ? 3600 : 7000, rnd });
+    const b = sew(ourFace, { size: S, span: MAP * 2, gap: 7.6 * (low ? 1.15 : 1), len: 8.2 * (low ? 1.15 : 1), max: low ? 3600 : 7000, rnd });
     sFace.put(b.stitches.map((e) => {
       const X = (e.x / S - 0.5) * 2, Y = (0.5 - e.y / S) * 2, r = Math.hypot(X, Y), ph = Math.atan2(Y, X);
       const c = thread(e.r, e.g, e.b, rnd());
@@ -215,7 +244,7 @@ export function mountPlanet(canvas: HTMLCanvasElement, root: HTMLElement, engine
   });
   jobs.push(() => sSky.put(skyThread(rnd, low)));
   // scenes, starting with the one on top and working outwards both ways
-  const order = [0, 8, 1, 7, 2, 6, 3, 5, 4];
+  const order = Array.from({ length: N }, (_, j) => (j % 2 ? N - (j + 1) / 2 : j / 2));
   for (const i of order) {
     const mine = all.map((u, k) => ({ u, k })).filter(({ u }) => u.scene === i).sort((a, b) => a.u.z - b.u.z);
     for (const { u, k } of mine) {

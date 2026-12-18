@@ -14,11 +14,20 @@ export async function getActiveEvent() {
 
 export async function listPublishedEvents() {
   const db = getDb();
-  return db
+  const events = await db
     .select()
     .from(schema.events)
     .where(eq(schema.events.status, "published"))
     .orderBy(asc(schema.events.startsAt));
+  // How many passes each has: an event on the calendar without passes is shown
+  // with its date, but nobody is offered a Register button for it yet.
+  const types = events.length
+    ? await db
+        .select({ eventId: schema.ticketTypes.eventId })
+        .from(schema.ticketTypes)
+        .where(isNull(schema.ticketTypes.archivedAt))
+    : [];
+  return events.map((e) => ({ ...e, passes: types.filter((t) => t.eventId === e.id).length }));
 }
 
 /** Concert-band passes for an event (homepage poster "buy" buttons). */

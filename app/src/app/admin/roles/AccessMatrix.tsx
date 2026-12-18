@@ -8,6 +8,7 @@
 import { Fragment, useState, useTransition } from "react";
 import { saveRoleAccessAction } from "./actions";
 import { groupSections, type Section, type SectionKey } from "@/lib/auth/sections";
+import Icon from "@/components/admin/Icon";
 import type { RoleAccess } from "@/lib/auth/access";
 
 export default function AccessMatrix({
@@ -52,7 +53,7 @@ export default function AccessMatrix({
       return (
         <tr key={s.key} className="border-t" style={{ borderColor: "var(--line)" }}>
           <td className="px-3 py-2 font-medium">
-            <span className="mr-2">{s.icon}</span>
+            <span className="mr-2 inline-flex align-middle" style={{ color: "var(--ink-soft)" }}><Icon name={s.icon} size={16} /></span>
             {s.label}
             {isLocked && <span className="ml-2 text-[10px] uppercase tracking-wider opacity-50">super only</span>}
           </td>
@@ -84,7 +85,6 @@ export default function AccessMatrix({
             {/* Same grouping as the sidebar, so this table and the nav are read
                 the same way — nineteen ungrouped checkbox rows are hard to audit,
                 which is the one thing an access matrix has to be good for. */}
-            {row(sections.filter((s) => !s.group))}
             {groupSections(sections).map(({ group, items }) => (
               <Fragment key={group.key}>
                 <tr>
